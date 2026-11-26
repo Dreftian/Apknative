@@ -13,6 +13,8 @@ const { Installer } = require('./core/installer');
 const { Sharer } = require('./core/sharer');
 const { parseApk } = require('./core/apk');
 const { drawAppIcon } = require('./core/png');
+const orientation = require('./core/orientation');
+const i18n = require('./core/i18n');
 
 // 品牌 Logo（build/render-logo.js 生成）；缺失时回退到程序化绘制的旧版图标
 const LOGO_DIR = path.join(__dirname, 'ui', 'assets');
@@ -37,6 +39,7 @@ function loadTrayIcon() {
   return nativeImage.createFromBuffer(drawAppIcon(16));
 }
 const assoc = require('./core/assoc');
+const gpupref = require('./core/gpupref');
 const windowctl = require('./core/windowctl');
 const display = require('./core/display');
 const { WinAgent } = require('./core/agent');
@@ -48,6 +51,7 @@ const { NotifyBridge } = require('./core/notify');
 const { AndroidSettings } = require('./core/android');
 const { Updater, findUninstaller } = require('./core/updater');
 const leftovers = require('./core/leftovers');
+const manual = require('./core/manual');
 
 // Windows 下窗口被遮挡时 capturePage 会拿到旧帧，自动化截图需要禁用遮挡计算
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -99,6 +103,9 @@ function appLog(line) {
 }
 process.on('uncaughtException', (e) => appLog(`UNCAUGHT ${e && (e.stack || e.message)}`));
 process.on('unhandledRejection', (e) => appLog(`REJECT ${e && (e.stack || e.message || e)}`));
+// 退出时留一行退出码：静默退出（没有崩溃栈、没有 before-quit）时，靠它区分
+// 「正常退出」「被任务管理器结束」「被系统关机带走」。
+process.on('exit', (code) => appLog(`process exit code=${code}`));
 
 /**
  * 完整版（内置运行时）自动接管：
@@ -160,6 +167,19 @@ function bootstrapBundledRuntime() {
     // 就会一直走「缺组件」的部署向导。现在只要当前运行时目录里没有 emulator 就接管。
     const explicit = String(s.runtime.dir || '').trim();
     const current = explicit || path.join(store.DATA_DIR, 'runtime');
+    // 「另一个安装包的运行时」：路径是 <某目录>/resources/runtime，但不在本次 EXE 的目录树里。
+    // 这只可能来自「解压了新版便携包、settings.json 还记着旧包路径」——
+    // 实测后果很隐蔽：新包启动，实际跑的是上个版本的 emulator/镜像/快照，
+    // 用户升级后仍然卡顿、方向参数还是旧的，甚至旧包一删就彻底起不来。
+    // 用户自己挑的目录（D:\ApkStartRuntime 之类）不会被这条规则误伤。
+    const looksForeignBundle = /[\\/]resources[\\/]runtime$/i.test(current)
+      && !path.resolve(current).toLowerCase().startsWith(path.resolve(exeDir).toLowerCase());
+    if (looksForeignBundle && fs.existsSync(path.join(bundled, 'emulator', 'emulator.exe'))) {
+      store.saveSettings({ runtime: { dir: bundled } });
+      bundledRuntimeDir = bundled;
+      appLog(`运行时目录指向别的安装包（${current}），改用随包内置运行时 ${bundled}`);
+      return;
+    }
     const currentExe = path.join(current, 'emulator', 'emulator.exe');
     // 便携版被移动/升级（解压到新目录）后，settings 里记的还是旧路径：
     // 必须只认「本次 EXE 所在目录下的 runtime」，否则会一直用旧包里的组件
@@ -212,6 +232,7 @@ const ICON_PNG = loadBrandIcon().toPNG();
 
 let mainWindow = null;
 let tray = null;
+let trayTimer = null;
 let runtime = null;
 // 「哪些窗口算我们的」由 whenReady 里赋值（见 agentScope）。放模块级是因为
 // runLaunch / 预热定时器都早于那段代码定义，闭包里的 const 在它们的作用域外看不到。
@@ -281,6 +302,33 @@ async function decodeIcon(raw) {
   return Buffer.from(String(url).split(',')[1] || '', 'base64');
 }
 
+/**
+ * 独显/核显渲染偏好：把 engine.gpuPreference 写进 Windows UserGpuPreferences。
+ * Windows 10 1803+ 才有这个机制；写 HKCU 不需要管理员。只针对 emulator.exe，
+ * 因为真正做 OpenGL/D3D 渲染的是它（不是 Electron 主进程）。
+ * 任何失败都静默：这是「让独显/核显真正被用上」的增强，绝不能拖垮启动。
+ */
+function applyGpuPreference() {
+  if (process.platform !== 'win32' || NO_SHELL_PROBE) return { ok: false, skipped: true };
+  try {
+    const mode = (store.getSettings().engine || {}).gpuPreference || 'auto';
+    let exe = '';
+    try {
+      const p = new (require('./core/provision').Provisioner)(APP_ROOT).paths();
+      exe = [p.emulatorExe, path.join(APP_ROOT, 'engine', 'emulator', 'emulator.exe')]
+        .find((c) => c && fs.existsSync(c)) || p.emulatorExe;
+    } catch (_) { /* 拿不到路径就不写 */ }
+    const cmd = gpupref.preferenceCommand(exe, mode);
+    if (!cmd) return { ok: false, skipped: true };
+    const { execFileSync } = require('child_process');
+    execFileSync('reg', cmd.args, { windowsHide: true, stdio: 'pipe', timeout: 5000 });
+    appLog(`gpuPreference=${mode} -> ${cmd.action} ${exe}`);
+    return { ok: true, mode, action: cmd.action };
+  } catch (_) {
+    return { ok: false };
+  }
+}
+
 /** 开机自启：默认开启，不需要用户去设置里勾 */
 function applyAutoStart() {
   if (!app.isPackaged) return; // 开发时不写注册表
@@ -332,17 +380,40 @@ function setAumid(id) {
  */
 function wantLandscapeFor(pkg) {
   const ds = displaySettings();
-  const mode = ds.orientationMode || 'auto';
-  if (mode === 'landscape') return true;
-  if (mode === 'portrait') return false;
   const app = pkg ? store.getApp(pkg) : null;
-  const override = app && app.orientationOverride;
-  if (override === 'landscape') return true;
-  if (override === 'portrait') return false;
-  const natural = app && app.orientation;
-  if (natural === 'landscape') return true;
-  if (natural === 'portrait') return false;
-  return !!ds.landscape;
+  return orientation.resolveLandscape({
+    mode: ds.orientationMode || 'auto',
+    orientation: app && app.orientation,
+    orientationOverride: app && app.orientationOverride,
+    panelLandscape: !!ds.landscape,
+  });
+}
+
+/**
+ * 旋转当前应用的统一入口：算一次目标方向 → 写 per-app 覆盖 → 重启面板。
+ *
+ * 以前标题栏按钮、托盘菜单、Ctrl+R 各算各的「下一个方向」，基准还不一致
+ * （一个看 display.landscape，一个看 appWin.state.landscape）。点一下旋转，
+ * 写进 apps.json 的覆盖值和真正切过去的面板方向可能正好相反，下次启动
+ * wantLandscapeFor 又把它翻回去 —— 这就是「红果怎么都横不过来」的根因。
+ * 现在一律以 wantLandscapeFor(pkg) 为唯一基准，取反后同时写覆盖 + 切面板。
+ */
+async function rotateCurrentApp() {
+  const pkg = appWin && appWin.pkg;
+  const current = pkg ? wantLandscapeFor(pkg) : !!displaySettings().landscape;
+  const next = orientation.flipLandscape(current);
+  if (pkg) {
+    store.upsertApp({ package: pkg, orientationOverride: orientation.overrideValue(next) });
+    appLog(`orientation override ${pkg} = ${orientation.overrideValue(next)}`);
+  }
+  // appWin.rotate 负责更新标题栏状态与贴合窗口；传入统一的 next 作为目标方向，
+  // 由它内部调用 restartForOrientation 完成面板切换（只重启一次）。
+  if (appWin && appWin.isOpen) {
+    await appWin.rotate((want) => restartForOrientation(want, { reloadApp: false }), next).catch(() => {});
+  } else {
+    await restartForOrientation(next, { reloadApp: false }).catch(() => {});
+  }
+  return { ok: true, landscape: next };
 }
 
 /**
@@ -418,16 +489,44 @@ async function restartForOrientation(landscape, { reloadApp = true } = {}) {
   store.saveSettings({ display: { landscape: !!landscape } });
   send('runtime:log', landscape ? '切换到横屏：正在重启安卓运行时…' : '切换回竖屏：正在重启安卓运行时…');
   try {
+    // 重启会把模拟器窗口销毁、再重新建一个。这段时间屏幕上不能空着，
+    // 独立窗口模式下先把带提示的壳窗口亮出来（新窗口接上后 openDetached 会收掉）。
+    try {
+      appWin.showWaiting(landscape
+        ? '正在切换到横屏（重启安卓环境，约 40 秒，只需一次）…'
+        : '正在切换回竖屏（重启安卓环境，约 40 秒，只需一次）…');
+    } catch (_) { /* 窗口可能刚关 */ }
     // 先把嵌入窗口摘下来，避免重启过程中在桌面留下黑窗
     try { await appWin.agent.detach(); } catch (_) { /* ignore */ }
     await runtime.stop({ graceful: false }).catch(() => {});
+    /**
+     * 等 adb 侧真正看不到这台设备，再重新拉起。
+     *
+     * 模拟器进程退出和 adb 侧状态更新之间有几百毫秒的空档：这段时间
+     * `adb -s emulator-5554 get-state` 仍然回 "device"。紧接着调 ensure()，
+     * 它会走 isOnline() 直接判定「运行时就绪（reused）」并秒返回，
+     * 但后面每一条 adb 命令都是 `device 'emulator-5554' not found` ——
+     * 换面板方向时整条启动链就这么崩了（实测 0.2 秒"就绪"，然后全部失败）。
+     */
+    try {
+      const c = runtime.client();
+      for (let i = 0; i < 14; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const online = await c.isOnline().catch(() => false);
+        if (!online) break;
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    } catch (_) { /* 判定失败就直接继续，ensure 里还有兜底 */ }
     appLog(`rotate -> landscape=${landscape} restarting runtime`);
     const rt = await runtime.ensure({
       onLog: (m) => { send('runtime:log', m); appLog(`  rt ${m}`); },
     });
-    if (!rt || !rt.ok) return false;
-    await runtime.waitForNetwork({ onLog: () => {}, timeoutMs: 25000 }).catch(() => null);
-    // reloadApp=false：调用方（runLaunch）自己会把应用拉起来，这里别抢着做一遍
+    if (!rt || !rt.ok) { appWin.waitingForRestart = false; return false; }
+    // 这里**不再**等网络。刚重启的模拟器 WiFi 要 20 秒以上才就绪，而调用方
+    // （launcher 的 beforeStart → installer.launch）紧接着还会走一遍 waitForNetwork，
+    // 两段等待纯属叠加：实测切换方向时第一段白等满 25 秒超时，第二段又等 23 秒，
+    // 一次换向从 100 秒拖到 125 秒。让 launch 流程统一等一次就够。
     if (reloadApp && pkg) {
       const app = store.getApp(pkg);
       if (app) {
@@ -442,22 +541,58 @@ async function restartForOrientation(landscape, { reloadApp = true } = {}) {
     return rt;
   } catch (e) {
     appLog(`rotate restart failed: ${e && e.message}`);
+    try { appWin.waitingForRestart = false; } catch (_) { /* 窗口已销毁 */ }
     return false;
   }
 }
 
 /**
  * 把安卓画面接到用户眼前。两种模式：
- *   - 嵌入（默认）：SetParent 进我们自己的窗口，观感统一；
- *   - 独立窗口：让模拟器开原生窗口，绕开嵌入固有的一整串问题
- *     （黑边、坐标错位、铺不满、Qt 面板方向打架）。由设置 display.windowEmbed 控制。
+ *   - 原生窗口（默认）：让模拟器开自己的窗口，方向、缩放、输入都由它自己管，
+ *     不存在嵌入方式固有的黑边、坐标错位、铺不满、掉帧；
+ *   - 嵌入：SetParent 进我们自己的窗口，观感统一、标题栏带旋转按钮。
+ *   由设置 display.windowEmbed 控制（true 才是嵌入）。
  */
 async function attachAppWindow() {
-  if (!appWin || !appWin.isOpen) return false;
-  const embedMode = displaySettings().windowEmbed !== false;
+  if (!appWin) return false;
+  const embedMode = displaySettings().windowEmbed === true;
   if (!embedMode) {
-    // 独立窗口不需要标题栏里那块区域了，直接让模拟器窗口自己露出来
-    return appWin.openDetached().catch(() => false);
+    /**
+     * 原生窗口接管要重试。
+     *
+     * 模拟器窗口出现在系统里的时间点，和 `am start` 返回的时间点并不同步：
+     * 冷启动、快照恢复、刚换过面板方向之后，Qt 那扇窗口往往要晚几百毫秒到
+     * 一两秒才可见。以前只试一次，失败后什么都不做 —— 壳窗口那张「正在启动」
+     * 的美化等待页就留在屏幕上，用户看到的就是「启动的还是你们那个美化窗口」，
+     * 而且再也接不上画面（日志里的 attach failed (detached): unknown）。
+     */
+    for (let i = 0; i < 4; i += 1) {
+      if (!appWin.isOpen) {
+        appLog(`attach detached: 壳窗口已关闭（第 ${i + 1} 轮）`);
+        return false;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const ok = await appWin.openDetached().catch((e) => {
+        appWin.lastEmbedError = (e && e.message) || 'threw';
+        return false;
+      });
+      if (ok) return true;
+      appLog(`attach detached #${i + 1} 失败: ${appWin.lastEmbedError || 'unknown'}`);
+      // 逐轮拉长等待：窗口代理的 show/layout 也可能正好撞上窗口重建
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 400 + i * 600));
+    }
+    // 四轮都没露出来（远程桌面 / 显卡驱动异常 / 模拟器被 --no-window 起过）：
+    // 与其留一屏黑或者一张永远转圈的等待页，不如先用嵌入把画面接上，
+    // 并明确告诉用户这是兜底 —— 下次启动仍然优先原生窗口。
+    appLog('attach detached: 重试全部失败，临时退回嵌入模式');
+    const fallback = await appWin.embed().catch(() => false);
+    if (fallback) {
+      try {
+        send('toast', { type: 'info', message: '模拟器原生窗口没能显示，本次临时用内置窗口接管画面' });
+      } catch (_) { /* 主窗口可能已关闭 */ }
+    }
+    return fallback;
   }
   const ok = await appWin.embed().catch(() => false);
   if (!ok) {
@@ -524,7 +659,10 @@ async function openAppWindow(pkg, tip) {
     detached,
     showWhileWaiting: detached && !splashVisible,
   });
-  appWin.setIcon(rec && rec.icoPath);
+  // 启动动画里的应用图标要用原始 PNG（iconPath，通常 192px+）：ICO 在 Chromium
+  // 的 <img> 里只会挑其中一个尺寸渲染、还带透明边距，64px 容器里看着就「缺一块」。
+  // 原生窗口标题栏图标才用 ICO（open() 里的 iconPath 仍是 rec.icoPath，Win32 认它）。
+  appWin.setIcon(rec && (rec.iconPath || rec.icoPath));
   // 打开时按已保存的方向初始化（物理面板方向在 doctor.lcdFor 里决定）
   appWin.setState({
     // 需要重启换面板时，直接把「为什么慢」写在提示里，别让用户对着 40 秒空屏猜
@@ -588,10 +726,17 @@ async function autoDeploy({ force = false } = {}) {
     if (bundledRuntimeDir && env.adb.ok && env.emulator.ok && env.sysimg.ok) {
       appLog(`autoDeploy 跳过：运行时随包内置（${bundledRuntimeDir}），无需联网`
         + (env.needsExtract ? '，镜像将在首次启动时本地展开' : ''));
+      // 这是**成功**，不是失败。以前这里直接 return 没置 succeeded，finally 就按
+      // 失败写了 deployFailedAt —— 随包内置运行时的机器每 30 分钟被记一次
+      // 「部署失败」，日志里那句「上次失败于 …」其实来自一次正常的跳过，
+      // 用户看到设置页的「重试部署」也会一头雾水。
+      succeeded = true;
       return { ok: true, source: 'bundled', needsExtract: !!env.needsExtract };
     }
     if (bundledRuntimeDir && !env.emulator.ok) {
       appLog(`autoDeploy 跳过联网下载：运行时目录随包内置（${bundledRuntimeDir}），交给诊断流程`);
+      // 交回诊断流程同样不是「下载失败」，别进冷却。
+      succeeded = true;
       return { ok: false, error: 'bundled', bundled: true };
     }
     // 轻量版优先用「本项目 GitHub 的运行时整包」：一个文件搞定 emulator + 系统镜像，
@@ -773,11 +918,83 @@ function showWindow() {
   mainWindow.focus();
 }
 
+// ---------------- 内置使用手册 ----------------
+
+let manualWindow = null;
+const manualAutoAt = new Map();
+
+/**
+ * 打开内置手册。payload 只描述「哪个故障」，具体章节由 core/manual.js 决定：
+ * 渲染层传 issue code / 安装报错 / topic id 都行，拿不到就回目录页。
+ * reason='fix-failed' 时做去重：同一章节 60 秒内只自动弹一次，避免连点修复
+ * 或批量安装失败时把用户淹没在手册窗口里。
+ */
+function openManual(payload = {}) {
+  const target = manual.resolve(payload);
+  const now = Date.now();
+  const last = manualAutoAt.get(target.id) || 0;
+  if (target.reason === 'fix-failed' && now - last < 60000) {
+    if (manualWindow && !manualWindow.isDestroyed()) {
+      manualWindow.show();
+      manualWindow.focus();
+    }
+    return target;
+  }
+  manualAutoAt.set(target.id, now);
+
+  try {
+    if (!manualWindow || manualWindow.isDestroyed()) {
+      manualWindow = new BrowserWindow({
+        width: 1080,
+        height: 780,
+        minWidth: 720,
+        minHeight: 520,
+        show: false,
+        backgroundColor: '#ffffff',
+        autoHideMenuBar: true,
+        icon: nativeImage.createFromBuffer(ICON_PNG),
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: false,
+          spellcheck: false,
+        },
+      });
+      manualWindow.on('closed', () => { manualWindow = null; });
+      // 手册里的外链（GitHub/Gitee）交给系统浏览器；内部锚点照常在窗口里跳。
+      manualWindow.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+        return { action: 'deny' };
+      });
+      manualWindow.webContents.on('will-navigate', (e, url) => {
+        if (url.startsWith('file://')) return;
+        e.preventDefault();
+        if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+      });
+    }
+    manualWindow.setTitle(i18n.t('ApkStart 使用手册 · {title}', { title: i18n.t(target.title) }));
+    manualWindow.loadFile(path.join(__dirname, 'ui', 'manual.html'), { hash: target.anchor });
+    manualWindow.once('ready-to-show', () => {
+      if (!manualWindow || manualWindow.isDestroyed()) return;
+      manualWindow.show();
+      manualWindow.focus();
+    });
+    // 已经显示过的窗口再 loadFile 不会重新触发 ready-to-show
+    if (manualWindow.isVisible()) manualWindow.focus();
+    appLog(`manual open ${target.id}#${target.anchor} reason=${target.reason || 'manual'}`);
+  } catch (e) {
+    appLog(`manual open failed: ${e && e.message}`);
+    // 手册打不开也不能影响修复流程：至少给个能点的在线地址
+    shell.openExternal('https://github.com/RoutineMiku/apkstart#readme').catch(() => {});
+  }
+  return target;
+}
+
 function notify(title, body) {
   if (store.getSettings().notifyOnInstall === false) return;
   try {
     const { Notification } = require('electron');
-    if (Notification.isSupported()) new Notification({ title, body, icon: nativeImage.createFromBuffer(ICON_PNG) }).show();
+    if (Notification.isSupported()) new Notification({ title: i18n.t(title), body: i18n.t(body), icon: nativeImage.createFromBuffer(ICON_PNG) }).show();
   } catch (_) { /* ignore */ }
 }
 
@@ -785,17 +1002,117 @@ function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+// ---------------- 自动检测（自动 debug）----------------
+
+/**
+ * 自动检测 = 定时把机器的真实状态采一遍，按「问题清单」推给界面。
+ *
+ * 三条原则（都是被踩过的坑换来的）：
+ *  1) 采集与判定分离：采集在 src/core/autodebug-probe.js（会调系统命令），
+ *     判定在 src/core/autodebug.js（纯函数，可单测）。
+ *  2) 探测失败 ≠ 有问题：拿不到状态就留空，判定层当「不知道」，
+ *     绝不为了「有东西可报」而编一条出来。误报一次，用户就不信了。
+ *  3) 只在「新问题出现」时打扰用户：老问题已经提示过，
+ *     每轮都弹窗就是噪音；恢复了也只静默记账。
+ */
+let autodebugState = { issues: [], summary: null, at: 0, running: false };
+let autodebugTimer = null;
+let autodebugBusy = false;
+
+function autodebugConfig() {
+  const d = (store.getSettings() || {}).debug || {};
+  const intervalMin = Number(d.intervalMin);
+  return {
+    auto: d.auto !== false,
+    intervalMin: [1, 5, 10, 30, 60].includes(intervalMin) ? intervalMin : 10,
+    notify: d.notify !== false,
+  };
+}
+
+async function runAutodebug({ force = false } = {}) {
+  if (autodebugBusy) return autodebugState;
+  const cfg = autodebugConfig();
+  if (!force && !cfg.auto) return autodebugState;
+  autodebugBusy = true;
+  send('autodebug:state', { ...autodebugState, running: true });
+  try {
+    const autodebug = require('./core/autodebug');
+    const probe = require('./core/autodebug-probe');
+    const obs = await probe.collect({ runtime, store, doctor: require('./core/doctor') });
+    const issues = autodebug.evaluate(obs);
+    const summary = autodebug.summarize(issues);
+    const { added } = autodebug.diff(autodebugState.issues, issues);
+    autodebugState = { issues, summary, at: Date.now(), running: false };
+    send('autodebug:state', autodebugState);
+    if (cfg.notify) {
+      // 只有「新的 error」才提醒：warn/info 留给设置页自己看，不打断用户。
+      const fresh = added.filter((i) => i.severity === 'error');
+      if (fresh.length) {
+        const text = fresh.map((i) => i.title).join('；');
+        send('toast', { type: 'error', message: `自动检测发现新问题：${text}（设置 → 诊断与修复）` });
+        notify('自动检测发现新问题', `${text}。打开 ApkStart 的「设置 → 诊断与修复」可以一键处理。`);
+        appLog(`autodebug new issues: ${fresh.map((i) => i.code).join(',')}`);
+      }
+    }
+    return autodebugState;
+  } catch (e) {
+    // 检测本身失败不能影响主流程：记一条日志，下一轮再试。
+    appLog(`autodebug failed: ${e && e.message}`);
+    autodebugState = { ...autodebugState, running: false, error: String((e && e.message) || e) };
+    send('autodebug:state', autodebugState);
+    return autodebugState;
+  } finally {
+    autodebugBusy = false;
+  }
+}
+
+function scheduleAutodebug() {
+  if (autodebugTimer) {
+    clearInterval(autodebugTimer);
+    autodebugTimer = null;
+  }
+  const cfg = autodebugConfig();
+  if (!cfg.auto) return;
+  autodebugTimer = setInterval(() => {
+    runAutodebug().catch(() => {});
+  }, cfg.intervalMin * 60 * 1000);
+  if (autodebugTimer.unref) autodebugTimer.unref();
+}
+
 // ---------------- 托盘 ----------------
 
 function buildTray() {
+  // 切语言时会重建托盘：先销毁旧图标并停掉它的刷新定时器，
+  // 否则任务栏里会堆出两个图标、旧定时器还会往已销毁的对象上写菜单。
+  if (tray) {
+    try { tray.destroy(); } catch (_) { /* ignore */ }
+    tray = null;
+  }
+  if (trayTimer) {
+    clearInterval(trayTimer);
+    trayTimer = null;
+  }
   const icon = loadTrayIcon();
   try {
     tray = new Tray(icon);
   } catch (_) {
     return;
   }
+  let lastTrayFingerprint = '';
   const refresh = () => {
     const apps = store.getApps().slice(0, 8);
+    // 托盘每 5 秒刷一次，但绝大多数时候状态没变。先算指纹，没变化就不重建菜单，
+    // 避免每 5 秒白造一个 Menu 对象（含一堆闭包）带来的 CPU/内存抖动。
+    const fingerprint = JSON.stringify([
+      apps.map((a) => [a.package, a.label]),
+      currentAppPkg, runtime && runtime.activeApps ? runtime.activeApps.slice() : [],
+      updateInfo && updateInfo.hasUpdate ? updateInfo.tag : '',
+      i18n.getLanguage(),
+      displaySettings().mode,
+      wantLandscapeFor(currentAppPkg),
+    ]);
+    if (fingerprint === lastTrayFingerprint && tray.getContextMenu) return;
+    lastTrayFingerprint = fingerprint;
     // 独立窗口模式主界面是隐藏的，托盘就成了唯一随时可达的入口 ——
     // 「关闭当前应用」必须放这里，否则用户根本没法关掉正在跑的应用。
     // 判断「有没有应用在跑」要同时看 currentAppPkg 和 runtime.activeApps：
@@ -808,14 +1125,17 @@ function buildTray() {
       ? ((store.getApp(currentAppPkg) || {}).label || currentAppPkg)
       : '';
     const menu = Menu.buildFromTemplate([
-      { label: 'Abrir Apknative', click: () => showWindow() },
+      { label: i18n.t('打开 ApkStart'), click: () => showWindow() },
+      { label: i18n.t('使用手册'), click: () => openManual({ topic: 'overview', reason: 'tray' }) },
       { type: 'separator' },
       ...(apps.length
         ? apps.map((a) => ({ label: a.label, click: () => runLaunch(a.package) }))
-        : [{ label: 'Aún no hay aplicaciones instaladas', enabled: false }]),
+        : [{ label: i18n.t('还没有安装应用'), enabled: false }]),
       { type: 'separator' },
       {
-        label: hasRunning ? `Cerrar aplicación actual (${runningLabel})` : 'Cerrar aplicación actual', // 关闭当前应用
+        label: hasRunning
+          ? i18n.t('关闭当前应用（{name}）', { name: runningLabel })
+          : i18n.t('关闭当前应用'),
         enabled: !!hasRunning,
         click: () => {
           const pkg = currentAppPkg;
@@ -825,19 +1145,25 @@ function buildTray() {
         },
       },
       {
-        label: displaySettings().landscape ? 'Cambiar a vertical (reinicia el entorno)' : 'Cambiar a horizontal (reinicia el entorno)',
+        label: wantLandscapeFor(currentAppPkg)
+          ? i18n.t('切回竖屏（需重启运行时）')
+          : i18n.t('切换横屏（需重启运行时）'),
         enabled: !!currentAppPkg,
-        click: () => { restartForOrientation(!displaySettings().landscape).catch(() => {}); },
+        click: () => { rotateCurrentApp().catch(() => {}); },
       },
       {
-        label: displaySettings().mode === 'fullscreen' ? 'Cambiar a modo ventana' : 'Pantalla completa (adaptar a pantalla)',
+        label: displaySettings().mode === 'fullscreen'
+          ? i18n.t('切回竖屏窗口')
+          : i18n.t('全屏（自适应屏幕）'),
         click: () => { toggleDisplayMode(); },
       },
-      { label: 'Reconstruir accesos directos de escritorio / menú Inicio', click: () => { installer.ensureShortcuts().catch(() => {}); } },
-      { label: 'Sincronizar carpeta compartida', click: () => sharer.sync() },
-      { label: 'Configuración', click: () => { showWindow(); send('ui:navigate', 'settings'); } },
+      { label: i18n.t('重建桌面/开始菜单快捷方式'), click: () => { installer.ensureShortcuts().catch(() => {}); } },
+      { label: i18n.t('同步共享目录'), click: () => sharer.sync() },
+      { label: i18n.t('设置'), click: () => { showWindow(); send('ui:navigate', 'settings'); } },
       {
-        label: updateInfo && updateInfo.hasUpdate ? `Nueva versión disponible ${updateInfo.tag}` : 'Buscar actualizaciones',
+        label: updateInfo && updateInfo.hasUpdate
+          ? i18n.t('发现新版本 {tag}', { tag: updateInfo.tag })
+          : i18n.t('检查更新'),
         click: async () => {
           showWindow();
           send('ui:navigate', 'settings');
@@ -846,10 +1172,13 @@ function buildTray() {
           if (info && info.hasUpdate && info.asset) {
             const r = await dialog.showMessageBox(mainWindow || undefined, {
               type: 'question',
-              title: 'Nueva versión disponible',
-              message: `Apknative ${info.tag} está disponible, versión actual v${app.getVersion()}. ¿Deseas actualizar ahora?`,
+              title: i18n.t('发现新版本'),
+              message: i18n.t('ApkStart {tag} 已发布，当前版本 v{version}。现在更新吗？', {
+                tag: info.tag,
+                version: app.getVersion(),
+              }),
               detail: (info.notes || '').slice(0, 600),
-              buttons: ['Actualizar ahora', 'Más tarde'],
+              buttons: [i18n.t('立即更新'), i18n.t('稍后')],
               defaultId: 0,
               cancelId: 1,
             });
@@ -861,7 +1190,7 @@ function buildTray() {
       },
       { type: 'separator' },
       {
-        label: 'Salir',
+        label: i18n.t('退出'),
         click: async () => {
           try { appWin.close({ keepApp: true }); } catch (_) { /* ignore */ }
           quitting = true;
@@ -871,14 +1200,15 @@ function buildTray() {
     ]);
     tray.setContextMenu(menu);
   };
-  tray.setToolTip('Apknative — Ejecutor de aplicaciones Android');
+  tray.setToolTip(i18n.t('ApkStart — 安卓应用运行器'));
   // Windows 托盘的惯例是单击就打开主窗口（双击当然也可以）。
   // 之前只绑了 double-click，用户单击没反应，会以为托盘图标坏了。
   // 右键才出菜单，所以这里单击直接 showWindow 不会和菜单冲突。
   tray.on('click', () => showWindow());
   tray.on('double-click', () => showWindow());
   refresh();
-  setInterval(refresh, 5000).unref?.();
+  trayTimer = setInterval(refresh, 5000);
+  trayTimer.unref?.();
 }
 
 // ---------------- 核心动作 ----------------
@@ -1002,6 +1332,24 @@ async function launchOne(pkg) {
   // 放在函数作用域，供后面的最终判定使用。
   let attachDoneEarly = false;
   let earlyAttachOk = false;
+  // 启动动画统一收尾：早期 splash 窗口 + 应用窗口的 boot 遮罩一起淡出。
+  // 幂等（onAppUp 首帧判定 / launch 结束兜底 / 定时保险丝都可能调它），并保证
+  // boot 遮罩要等「应用画出首帧」才收，绝不在白底 Splash 阶段提前消失 —— 这正是
+  // 用户要的「动画保持到安卓系统启动完毕」。
+  let bootAnimDone = false;
+  let bootFuse = null;
+  const finishBootAnimation = () => {
+    if (bootAnimDone) return;
+    bootAnimDone = true;
+    if (bootFuse) { clearTimeout(bootFuse); bootFuse = null; }
+    if (appWin && appWin.isOpen) appWin.setState({ ready: true, tip: '' });
+    if (typeof splashDone === 'function') splashDone();
+  };
+  // 总保险丝：waitForAppFirstFrame 最多等 20 秒，留 4 秒余量。任何路径（首帧判定
+  // 抛错、onAppUp 没触发、launch 提前返回）导致没人收动画时，24 秒后强制收掉，
+  // 绝不能让用户永远卡在启动动画里。
+  bootFuse = setTimeout(finishBootAnimation, 24000);
+  bootFuse.unref?.();
   appLog(`launch start ${pkg}`);
   try {
     // 0) 先把管理窗口收起来，再去开应用窗口。
@@ -1011,6 +1359,41 @@ async function launchOne(pkg) {
     if (mainWindow && mainWindow.isVisible() && !IS_DEV) mainWindow.hide();
     // 1) 再把「应用窗口」打开显示启动动画：整个过程看不到安卓桌面，也看不到模拟器窗口
     await openAppWindow(pkg, '正在启动安卓运行时…');
+    /**
+     * 原生窗口模式：**尽早、反复**把模拟器自己的窗口接出来，别让用户先对着
+     * 我们那张「正在启动」的壳窗口干等。
+     *
+     * 以前这里什么都不做，壳窗口（标题栏 + Logo + 转圈）就成了用户看到的第一屏，
+     * 而原生窗口要等到 am start 之后才接 —— 冷启动 / 换面板方向时那是 30 秒以上。
+     * 用户的感受就是「启动的还是你们那个美化窗口」。
+     *
+     * 冷启动时 Qt 窗口要等运行时起来才被创建，一次尝试必然失败，所以这里做成
+     * 轮询：每 1.5 秒试一次，成功即停（最多 30 秒）。换面板方向重启运行时时，
+     * 旧窗口随运行时消失、新窗口起来后同样会被这里接住。
+     */
+    if (displaySettings().windowEmbed === false && appWin && appWin.isOpen) {
+      let tries = 0;
+      let rounds = 0;
+      const preAttach = async () => {
+        if (!appWin || !appWin.isOpen) return;
+        rounds += 1;
+        // 硬上限：无论让路还是失败，最多跑 45 轮（约 1 分钟）就收手，
+        // 避免换向失败后这个定时器一直挂着空转。
+        if (rounds > 45) return;
+        // 正在换面板方向、准备重启运行时：这时候去接画面只会把刚亮起的
+        // 等待窗口藏掉，屏幕上就没东西了。让路，等重启完成再接手。
+        if (appWin.waitingForRestart) {
+          setTimeout(preAttach, 1500);
+          return;
+        }
+        tries += 1;
+        // eslint-disable-next-line no-await-in-loop
+        const ok = await appWin.openDetached().catch(() => false);
+        if (ok) { appLog(`pre-attach detached ok（第 ${tries} 次）`); return; }
+        if (tries < 20) setTimeout(preAttach, 1500);
+      };
+      preAttach();
+    }
     // 开机阶段把模拟器主窗 + qemu / netsimd 的控制台黑窗藏起来，避免任何闪现。
     // 压制是常驻的（embed 后它会自动跳过被嵌入的那一个窗口，见 appwin.embed）。
     // 这里必须 await：不等压制生效就往下走，黑窗会在启动瞬间露出来。
@@ -1031,16 +1414,30 @@ async function launchOne(pkg) {
         attachDoneEarly = true;
         mark('app up (提前接画面)');
         attachAppWindow()
-          .then((ok) => {
+          .then(async (ok) => {
             earlyAttachOk = ok;
             mark(`early attach=${ok}`);
-            // 画面已接到用户眼前 → 开机动画可以淡出了。
-            // 放在这里而不是 launch ok 之后，是因为 early attach 时模拟器窗口
-            // 已经 show 出来了；如果等 launch ok（还要再等 4 秒存活确认），
-            // splash 和模拟器窗口会同时可见好几秒，用户看到 splash 被「顶上去」。
-            if (ok && typeof splashDone === 'function') splashDone();
+            if (!ok) return;
+            // 画面接上 ≠ 首帧画出来：Android 12+ 在 Activity 首帧之前会先挂一屏
+            // 系统 Splash（应用图标 + 白底）。开机动画此时如果淡出，用户看到的就是
+            // 一张白底图，以为卡死。守到系统 Splash 撤掉（首帧上屏）再收动画，
+            // 超时也照常收（不能因为判定失败把用户永远关在动画里）。
+            let painted = true;
+            try {
+              const c = runtime.client();
+              if (c && typeof c.waitForAppFirstFrame === 'function') {
+                // 红果这类重应用从 am start 到真正画出首帧可能超过 15 秒，
+              // 12 秒就放弃会让开机动画提前收掉、露出系统 Splash 的白底图标。
+              // 20 秒给足余量；真画不出来也只是多等一会儿，不会卡死流程。
+              painted = await c.waitForAppFirstFrame(pkg, { timeoutMs: 20000 });
+              }
+            } catch (_) { /* 判定失败按已就绪处理 */ }
+            mark(`first frame=${painted}`);
+            // 首帧（或 20 秒兜底）到了才收动画：早期 splash 窗口和应用窗口的
+            // boot 遮罩一起收，别让带应用图标的启动动画在白底 Splash 之前就消失。
+            finishBootAnimation();
           })
-          .catch(() => { earlyAttachOk = false; });
+          .catch(() => { earlyAttachOk = false; finishBootAnimation(); });
         // 应用刚起来时 Activity 还在重建，会按自己声明的方向（portrait）再转一次，
         // 把刚锁好的方向覆盖掉 —— 这就是「平板/横屏模式下画面总是 90 度躺着」。
         // 等它稳定后补一次方向自愈（读 init/cur，只有真躺倒才写）。
@@ -1118,7 +1515,10 @@ async function launchOne(pkg) {
         }, 700);
       } catch (_) { /* 窗口可能刚关闭 */ }
     }
-    appWin.setState({ ready: true, tip: '' });
+    // 只有「没走提前接画面」的路径才在这里直接收动画。走了 onAppUp 的，
+    // 首帧判定还在异步进行，交给 finishBootAnimation（首帧完成/超时/保险丝），
+    // 否则会在白底 Splash 阶段就把 boot 遮罩收掉，露出系统 Splash 的白图标。
+    if (!attachDoneEarly) finishBootAnimation();
     // 容器会话：环境已经就绪，这里只做「按应用裁剪 + 打开后台轮询」，
     // 不再为这个 App 重新引导一遍 Android。鼠标键位钩子由窗口 focus 事件
     // 按设置决定，失焦即卸载。
@@ -1144,8 +1544,8 @@ async function launchOne(pkg) {
           : 'Configuración → Diagnóstico del sistema → Reparar permite activarlo con un clic (requiere permisos de administrador), luego reinicia el equipo.');
       }).catch(() => {});
     }
-    // 兜底：如果 early attach 没触发 splashDone（比如嵌入模式），这里补一次
-    if (typeof splashDone === 'function') splashDone();
+    // 兜底：如果 early attach 没触发（比如嵌入模式），这里补一次。幂等，已收则无事。
+    finishBootAnimation();
     return { ok: true, embedded };
   } catch (e) {
     appLog(`launch failed ${pkg}: ${e && (e.stack || e.message)}`);
@@ -1267,7 +1667,7 @@ function registerIpc() {
   // 选文件夹（用于把运行时/镜像/已装应用挪到非系统盘）
   ipcMain.handle('dialog:openDir', async (_e, defaultPath) => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: 'Seleccionar carpeta de almacenamiento de datos',
+      title: i18n.t('选择数据存放目录'),
       defaultPath: defaultPath || store.DATA_DIR,
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -1297,8 +1697,8 @@ function registerIpc() {
 
   ipcMain.handle('apk:pick', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: 'Seleccionar archivo APK para instalar',
-      filters: [{ name: 'Aplicación Android', extensions: ['apk', 'apks', 'xapk'] }],
+      title: i18n.t('选择要安装的 APK'),
+      filters: [{ name: i18n.t('Android 应用'), extensions: ['apk', 'apks', 'xapk'] }],
       properties: ['openFile', 'multiSelections'],
     });
     if (r.canceled) return [];
@@ -1348,6 +1748,22 @@ function registerIpc() {
     return { ok: true };
   });
 
+  /**
+   * 单个应用的横竖屏覆盖（应用卡片右键菜单用）。
+   * 只写 apps.json 的 orientationOverride，不在这里重启运行时 ——
+   * 下次打开该应用时 wantLandscapeFor 会读它并把面板切到对应方向。
+   * 传 null 表示清除覆盖，回到 APK 清单解析出的天然方向。
+   */
+  ipcMain.handle('app:setOrientation', async (_e, { pkg, orientation: value }) => {
+    if (!pkg) return { ok: false, error: '缺少包名' };
+    const next = value === 'landscape' || value === 'portrait' ? value : null;
+    store.upsertApp({ package: pkg, orientationOverride: next });
+    appLog(`orientation override ${pkg} = ${next || '(跟随应用)'}`);
+    // 主界面列表要立刻显示新的方向文字
+    send('apps:changed');
+    return { ok: true, orientation: next, landscape: wantLandscapeFor(pkg) };
+  });
+
   ipcMain.handle('app:revealApk', async (_e, pkg) => {
     const a = store.getApp(pkg);
     if (a?.apkPath && fs.existsSync(a.apkPath)) shell.showItemInFolder(a.apkPath);
@@ -1384,6 +1800,18 @@ function registerIpc() {
   ipcMain.handle('settings:set', (_e, rawPatch) => {
     const patch = sanitizeResourcePatch(rawPatch);
     const next = store.saveSettings(patch);
+    // 界面语言变了：主进程词典 + 托盘菜单 + 所有已打开窗口即时切换。
+    // 不重载窗口，正在运行的应用和未保存的界面状态都不受影响。
+    if (patch && patch.uiLanguage !== undefined) {
+      i18n.setLanguage(i18n.resolveLanguage(
+        next.uiLanguage,
+        app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : [app.getLocale()],
+      ));
+      buildTray();
+      for (const w of BrowserWindow.getAllWindows()) {
+        if (!w.isDestroyed()) w.webContents.send('i18n:lang', i18n.getLanguage());
+      }
+    }
     if (patch && patch.autoStart !== undefined) applyAutoStart();
     if (patch && patch.display && appWin && appWin.isOpen) {
       // 竖屏基准尺寸变了：只影响后续打开的窗口大小，不打断正在跑的应用
@@ -1398,6 +1826,10 @@ function registerIpc() {
       'mouseRightBack' in patch.engine || 'mouseWheelMode' in patch.engine || 'mouseSideButtons' in patch.engine
     )) {
       refreshPointerMapping();
+    }
+    // 独显/核显偏好变了：立刻改写 emulator.exe 的 GPU 偏好，下次启动运行时生效
+    if (patch && patch.engine && 'gpuPreference' in patch.engine) {
+      applyGpuPreference();
     }
     // 换了更新源 / 镜像前缀 / 整包地址：之前那套「谁最快」的结论不再成立，清掉测速缓存；
     // 运行时整包 / 引擎 / 镜像的地址还缓存在 provisioner._cache 里，不清掉就要重启进程才生效。
@@ -1592,8 +2024,8 @@ function registerIpc() {
   ipcMain.handle('drivers:import', async () => {
     const drv = require('./core/drivers');
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: 'Seleccionar archivo de controlador (.json)',
-      filters: [{ name: 'Controlador JSON', extensions: ['json'] }],
+      title: i18n.t('选择驱动文件（.json）'),
+      filters: [{ name: i18n.t('驱动 JSON'), extensions: ['json'] }],
       properties: ['openFile'],
     });
     if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
@@ -1612,9 +2044,9 @@ function registerIpc() {
     const overview = await driverOverview();
     const tpl = drv.templateFromHost(overview.host);
     const r = await dialog.showSaveDialog(mainWindow, {
-      title: 'Exportar plantilla de controlador del equipo',
+      title: i18n.t('导出本机驱动模板'),
       defaultPath: path.join(drv.userDir(store), `${tpl.id}.json`),
-      filters: [{ name: 'Controlador JSON', extensions: ['json'] }],
+      filters: [{ name: i18n.t('驱动 JSON'), extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
     fs.mkdirSync(path.dirname(r.filePath), { recursive: true });
@@ -1681,8 +2113,12 @@ function registerIpc() {
     try {
       if (!doctor.vcRedistOk()) {
         issues.push({
-          code: 'vcRedist', severity: 'error', title: 'Falta runtime VC++ (x64)',
-          hint: 'El entorno de Android depende de Microsoft VC++ 2015-2022. Su ausencia impide que el emulador inicie (0xc0000135).', fix: 'vcRedist',
+          code: 'vcRedist', severity: 'error', title: '缺少 VC++ 运行库（x64）',
+          // 这一条是实测 dll 文件不存在才报，可信。但要说清：0xC0000135 不等于
+          // 一定是缺 VC++——商店版从 WindowsApps 起子进程也会报同码。装完若仍
+          // 起不来，按内置手册 6.8 继续定位，别反复重装运行库。
+          hint: '实测系统缺少微软 VC++ 2015-2022（x64），安卓运行时依赖它。'
+            + '可一键安装；若装完仍报 0xC0000135，见内置手册 6.8——商店版还可能是子进程 DLL 路径问题。', fix: 'vcRedist',
         });
       }
       accel = await runtime.provisioner.emulatorAccel().catch(() => ({ ok: false }));
@@ -1700,10 +2136,10 @@ function registerIpc() {
           : {
             code: 'accel',
             severity: 'warn',
-            title: 'Aceleración por hardware no habilitada',
-            hint: `${accel.note || 'Se recurrirá a emulación por software (lenta).'}`
-              + ' Haz clic en «Reparar» para activarla automáticamente (requiere permisos de administrador y reiniciar);'
-              + ' si falla se instalará el controlador AEHD.',
+            title: '未启用硬件加速',
+            hint: `${accel.note || '将回退软件模拟（能跑但很慢）。'}`
+              + ' 点右侧「修复」会自动开启（需要管理员授权，可能要重启一次）；'
+              + '失败时会自动改装 AEHD 驱动。',
             fix: 'virtualization',
           });
       }
@@ -1742,6 +2178,59 @@ function registerIpc() {
     return { issues, accel, free };
   });
 
+  // ---------------- 自动检测（自动 debug）----------------
+
+  /** 立即跑一次检测（设置页「立即检测」按钮 / 定时任务都走这里） */
+  ipcMain.handle('autodebug:run', () => runAutodebug({ force: true }));
+
+  /** 取上一次的结果（打开设置页时先渲染旧的，别让界面空着等） */
+  ipcMain.handle('autodebug:state', () => autodebugState);
+
+  /** 开关与间隔 */
+  ipcMain.handle('autodebug:config', (_e, patch = {}) => {
+    const cur = autodebugConfig();
+    const next = {
+      auto: patch.auto === undefined ? cur.auto : !!patch.auto,
+      intervalMin: patch.intervalMin === undefined ? cur.intervalMin : Number(patch.intervalMin) || cur.intervalMin,
+      notify: patch.notify === undefined ? cur.notify : !!patch.notify,
+    };
+    store.saveSettings({ debug: next });
+    scheduleAutodebug();
+    if (next.auto) runAutodebug().catch(() => {});
+    return next;
+  });
+
+  /** 清残留的孤儿模拟器进程（emulator.exe 只是启动器，qemu 是 detached 的） */
+  ipcMain.handle('app:clearOrphans', async () => {
+    try {
+      const r = await runtime.killOrphanEmulators({ onLog: (m) => appLog(`orphan: ${m}`) });
+      return { ok: true, note: r && r.note };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  /** 作废快速启动快照（快照坏了会导致每次开机都白等一次冷启动） */
+  ipcMain.handle('app:clearSnapshot', async () => {
+    try {
+      const ok = runtime.emulator.invalidateSnapshot();
+      return { ok: !!ok };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  /** 重启运行时：自愈 unauthorized / 引导卡死 / 孤儿锁的首选动作 */
+  ipcMain.handle('runtime:restart', async () => {
+    try {
+      await runtime.stop({ onLog: (m) => appLog(`restart-stop: ${m}`) }).catch(() => {});
+      const r = await runtime.ensure({ onLog: (m) => send('runtime:log', m) });
+      return { ok: true, ready: !!r };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   // 微软 VC++ 2015-2022 x64 运行库：安卓模拟器（Qt6）与 qemu 都依赖它。
   // 缺了在「其他电脑」上会直接起不来（0xc0000135 / MSVCP140 缺失）。
   function vcRedistInstaller() {
@@ -1778,10 +2267,10 @@ function registerIpc() {
   ipcMain.handle('app:confirm', async (_e, opts = {}) => {
     const { response } = await dialog.showMessageBox(mainWindow || undefined, {
       type: opts.type || 'question',
-      title: opts.title || '确认',
-      message: opts.message || '',
-      detail: opts.detail || '',
-      buttons: ['取消', opts.okLabel || '确定'],
+      title: i18n.t(opts.title || '确认'),
+      message: i18n.t(opts.message || ''),
+      detail: i18n.t(opts.detail || ''),
+      buttons: [i18n.t('取消'), i18n.t(opts.okLabel || '确定')],
       defaultId: 1,
       cancelId: 0,
       noLink: true,
@@ -1869,15 +2358,15 @@ function registerIpc() {
     const preview = await runtime.cleanup(pass);
     const { response } = await dialog.showMessageBox(mainWindow, {
       type: 'warning',
-      buttons: ['Cancelar', `Limpiar ${preview.candidates.length} elementos`],
+      buttons: [i18n.t('取消'), i18n.t('清理 {n} 项', { n: preview.candidates.length })],
       defaultId: 0,
       cancelId: 0,
-      title: 'Confirmar limpieza de caché del entorno',
-      message: `Se liberarán aproximadamente ${(preview.candidates.reduce((n, c) => n + c.size, 0) / 1048576).toFixed(0)} MB`,
-      detail: (opts.includeSnapshots
-        ? 'Se detendrá el entorno y se eliminarán imágenes antiguas, capturas de inicio rápido del AVD actual y cachés inactivas. Las aplicaciones instaladas se conservarán.'
-        : 'Se eliminarán imágenes antiguas, capturas anteriores y archivos de bloqueo residuales. Las aplicaciones instaladas se conservarán.')
-        + ' Esta operación no se puede deshacer; se recomienda exportar un reporte de diagnóstico antes.',
+      title: i18n.t('确认清理运行时缓存'),
+      message: i18n.t('将释放约 {mb} MB', { mb: (preview.candidates.reduce((n, c) => n + c.size, 0) / 1048576).toFixed(0) }),
+      detail: i18n.t((opts.includeSnapshots
+        ? '会先停止运行时，再删除旧镜像、当前 AVD 的快速启动快照、锁文件和非活动 AVD 的缓存。已安装的应用本身保留（只清快照），'
+        : '只删除旧镜像、旧快照、锁文件和非活动 AVD 的缓存，已安装的应用会保留。')
+        + '此操作不可撤销，建议先导出诊断报告。'),
     });
     if (response !== 1) return { ...preview, cancelled: true };
     return runtime.cleanup({ apply: true, aggressive: !!opts.aggressive, includeSnapshots: !!opts.includeSnapshots });
@@ -2140,10 +2629,24 @@ function registerIpc() {
     }
   });
 
+  // 选择并校验自定义系统镜像目录（Android SDK system-images 结构）
+  ipcMain.handle('provision:pickSysImgDir', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: i18n.t('选择自定义系统镜像目录'),
+      properties: ['openDirectory'],
+    });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    try {
+      return runtime.provisioner.validateSysImgDir(r.filePaths[0]);
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   ipcMain.handle('provision:importIso', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: 'Seleccionar imagen del sistema Android-x86 / Bliss OS',
-      filters: [{ name: 'Imagen del sistema', extensions: ['iso', 'img'] }],
+      title: i18n.t('选择 Android-x86 / Bliss OS 系统镜像'),
+      filters: [{ name: i18n.t('系统镜像'), extensions: ['iso', 'img'] }],
       properties: ['openFile'],
     });
     if (r.canceled) return { ok: false, canceled: true };
@@ -2156,8 +2659,8 @@ function registerIpc() {
 
   ipcMain.handle('provision:importDisk', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
-      title: 'Seleccionar disco virtual de Android instalado',
-      filters: [{ name: 'Disco virtual', extensions: ['qcow2', 'img', 'vmdk', 'raw'] }],
+      title: i18n.t('选择已安装 Android 的虚拟磁盘'),
+      filters: [{ name: i18n.t('虚拟磁盘'), extensions: ['qcow2', 'img', 'vmdk', 'raw'] }],
       properties: ['openFile'],
     });
     if (r.canceled) return { ok: false, canceled: true };
@@ -2221,6 +2724,25 @@ function registerIpc() {
 
   ipcMain.handle('assoc:unregister', () => assoc.unregisterAssociation());
 
+  // 独显/核显偏好：返回当前模式与是否 Windows 支持（供设置页显示）
+  ipcMain.handle('gpu:status', () => {
+    const mode = gpupref.normalize((store.getSettings().engine || {}).gpuPreference);
+    let applied = 'unknown';
+    if (process.platform === 'win32' && !NO_SHELL_PROBE) {
+      try {
+        const { execFileSync } = require('child_process');
+        const p = new (require('./core/provision').Provisioner)(APP_ROOT).paths();
+        const exe = [p.emulatorExe, path.join(APP_ROOT, 'engine', 'emulator', 'emulator.exe')]
+          .find((c) => c && fs.existsSync(c)) || p.emulatorExe;
+        const out = execFileSync('reg', ['query', gpupref.KEY, '/v', exe], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        const m = /REG_SZ\s+(.*)$/im.exec(String(out));
+        applied = m ? gpupref.parseValue(m[1]) : 'auto';
+      } catch (_) { applied = 'auto'; }
+    }
+    return { mode, applied, supported: process.platform === 'win32' };
+  });
+  ipcMain.handle('gpu:apply', () => applyGpuPreference());
+
   ipcMain.handle('share:sync', async () => sharer.sync({ onLog: (m) => send('runtime:log', m) }));
   ipcMain.handle('share:open', async () => {
     const dir = store.getSettings().sharedDir;
@@ -2278,6 +2800,8 @@ function registerIpc() {
   });
 
   ipcMain.handle('shell:open', (_e, url) => shell.openExternal(url));
+  // 内置手册：渲染层只说「哪个故障/哪个主题」，主进程解析成受信任的本地章节
+  ipcMain.handle('manual:open', (_e, payload) => openManual(payload || {}));
 
   /**
    * 打开「启用或关闭 Windows 功能」对话框。
@@ -2326,20 +2850,12 @@ function registerIpc() {
     return { ok: false };
   });
   // 标题栏的旋转按钮 = 「这个应用我要横着/竖着用」。
-  // 以前它只是把全局 landscape 翻一下，于是点红果的旋转按钮会把**所有**应用
-  // 都带到横屏面板上去，红果自己反而被信箱化。现在写成该应用自己的覆盖值，
-  // 别的应用不受影响（设置里的「强制」模式仍然优先）。
-  ipcMain.handle('shell:rotate', () => {
-    const pkg = appWin && appWin.pkg;
-    // 以「面板实际方向」为基准取反，而不是 appWin.state.landscape
-    //（后者是「期望方向」，在启动切换面板的过程中可能还没落地）。
-    const next = !displaySettings().landscape;
-    if (pkg) {
-      store.upsertApp({ package: pkg, orientationOverride: next ? 'landscape' : 'portrait' });
-      appLog(`orientation override ${pkg} = ${next ? 'landscape' : 'portrait'}`);
-    }
-    return appWin.rotate(restartForOrientation);
-  });
+  // 统一走 rotateCurrentApp：以 wantLandscapeFor(pkg) 为唯一基准算目标方向，
+  // 一次算出 next 后同时写 per-app 覆盖 + 切物理面板。以前这里和 appWin.rotate
+  // 各算各的（一个看 display.landscape，一个看 state.landscape），两个值可能
+  // 相反，于是「点了旋转 → 覆盖写成横屏 → 面板却切回竖屏 → 下次又被翻回竖屏」，
+  // 红果这类应用就怎么都横不过来。
+  ipcMain.handle('shell:rotate', () => rotateCurrentApp());
 
   ipcMain.handle('shell:back', async () => { await runtime.client().keyBack(); });
   ipcMain.handle('shell:forward', async () => { await runtime.client().keyForward(); });
@@ -2470,6 +2986,26 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     store.ensureDirs();
+    /**
+     * 界面语言必须在任何窗口创建之前定下来：preload 会在窗口加载时同步问一次
+     * （ipcRenderer.sendSync('i18n:bootstrap')），拿到的就是这里的值。
+     * auto = 跟随系统：中文系统保持中文，其它语言默认英文。
+     */
+    i18n.setLanguage(i18n.resolveLanguage(
+      store.getSettings().uiLanguage,
+      app.getPreferredSystemLanguages ? app.getPreferredSystemLanguages() : [app.getLocale()],
+    ));
+    ipcMain.on('i18n:bootstrap', (e) => { e.returnValue = { lang: i18n.getLanguage() }; });
+    /**
+     * 记下「当前是谁在管这台运行时」。
+     *
+     * 用途见下方的 releaseRuntime()：用户点了应用没反应会再点一次，旧实例这时
+     * 正在退出（单实例锁已经释放），新实例接管模拟器并开始启动应用；旧实例的
+     * 收尾却照样 runtime.dispose()，于是新实例拿到 `device 'emulator-5554' not found`。
+     * 表现就是「点两次之后应用彻底打不开」。新实例一启动就覆盖这个文件，
+     * 旧实例收尾时看到 pid 不是自己就跳过停止运行时。
+     */
+    try { fs.writeFileSync(path.join(store.DATA_DIR, 'owner.pid'), String(process.pid)); } catch (_) { /* ignore */ }
     // Windows 任务栏身份（AppUserModelID）
     // 不设的话 Windows 只能按 exe 路径猜身份：任务栏固定项、跳转列表、通知来源
     // 都会落到 "Electron" 上 —— 用户看到的就是「图标/名字是默认的那个」。
@@ -2480,12 +3016,18 @@ if (!gotLock) {
     runtime = new Runtime(APP_ROOT);
     // 启动即留一行痕迹：出问题时用户把 app.log 发过来就能看到版本与数据目录
     appLog(`start v${app.getVersion()} data=${store.DATA_DIR} pid=${process.pid}`);
+    // 恢复上次选的独显/核显偏好（emulator.exe 可能被重装/更新，注册表值会丢）
+    applyGpuPreference();
 
     // ---- 开机动画窗口 ----
     // 仿抖音 DSH 风格：Logo 渐显 + 进度条 + 状态文字。
     // 首次安装时额外显示配置步骤介绍；非首次只显示精简动画。
     // 安卓环境就绪后淡出关闭，应用秒进。
     const isFirstRun = !store.getSettings().runtime.installed;
+    // splash 最短驻留：极简动画的 fadeUp 最晚 .95s 开始、持续 .85s，约 1.8s 播完。
+    // 记住真正 show 出来的时刻，splashDone 时若不足就补足，避免「一闪而过看不清」。
+    // 只影响「没有直接启动应用」这种本来就快的路径；冷启动部署本来就 >1.8s，无感。
+    let splashShownAt = Date.now();
     try {
       // 屏幕居中
       const { screen: electronScreen } = require('electron');
@@ -2510,7 +3052,7 @@ if (!gotLock) {
       // 和 agent 的 SetForegroundWindow 抢 z-order，导致 splash 被顶到后面）
       splashWin.setAlwaysOnTop(true, 'screen-saver');
       splashWin.loadFile(path.join(__dirname, 'ui', 'splash.html'));
-      splashWin.once('ready-to-show', () => splashWin.show());
+      splashWin.once('ready-to-show', () => { splashShownAt = Date.now(); splashWin.show(); });
       // IPC：版本号、首次运行标记、关闭
       ipcMain.handle('splash:version', () => app.getVersion());
       ipcMain.handle('splash:isFirstRun', () => isFirstRun);
@@ -2531,7 +3073,9 @@ if (!gotLock) {
     // 淡出信号只发一次；同时挂一个「保险丝」：splash 自己 2.5 秒内没关掉
     // （渲染进程卡住 / IPC 丢失）就由主进程强关，绝不把启动画面留在桌面上。
     let splashDoneSent = false;
-    splashDone = () => {
+    let splashDoneScheduled = false;
+    const SPLASH_MIN_MS = 1800;   // 极简动画完整播完所需的最短时间
+    const doSplashDone = () => {
       if (splashDoneSent) return;
       splashDoneSent = true;
       if (!splashWin || splashWin.isDestroyed()) return;
@@ -2542,6 +3086,18 @@ if (!gotLock) {
         } catch (_) { /* ignore */ }
         splashWin = null;
       }, 2500).unref?.();
+    };
+    splashDone = () => {
+      if (splashDoneSent || splashDoneScheduled) return;
+      const waited = Date.now() - splashShownAt;
+      if (waited < SPLASH_MIN_MS) {
+        // 补足最短驻留：让 fadeUp 序列播完再淡出，别一闪而过。
+        // 只调度一次，取最早那次调用，避免重复调用把淡出越推越晚。
+        splashDoneScheduled = true;
+        setTimeout(doSplashDone, SPLASH_MIN_MS - waited).unref?.();
+      } else {
+        doSplashDone();
+      }
     };
     // 兜底超时：任何路径都没触发 splashDone（例如启动失败卡住）也要收掉，
     // 否则 splash 会一直悬在屏幕中央 —— 这就是「多个窗口」最刺眼的一幕。
@@ -2586,6 +3142,8 @@ if (!gotLock) {
       exePath: process.execPath,
       isPackaged: app.isPackaged,
       dataDir: store.DATA_DIR,
+      // 增量更新的前提：本机 Electron 版本与发版时一致，才只换代码层
+      electronVersion: process.versions.electron,
       // 让更新器能读到「只走 GitHub / 只走 Gitee / 自动选快」和镜像前缀设置
       settings: () => store.getSettings(),
       onProgress: (p) => send('update:progress', p),
@@ -2675,6 +3233,12 @@ if (!gotLock) {
     buildTray();
     applyAutoStart();
 
+    // 自动检测：先排上定时任务，启动 25 秒后再跑第一轮。
+    // 延后是因为刚开机时 adb / 磁盘 / 快照都还在就位过程中，
+    // 这时候采到的状态最容易误判（例如「没看到设备」其实只是还没引导完）。
+    scheduleAutodebug();
+    setTimeout(() => { runAutodebug().catch(() => {}); }, 25000).unref?.();
+
     // 老版本安装的应用没有 orientation 字段（那时还没这个功能）。
     // 不补的话「跟随应用」对它们只能退回「当前面板方向」，红果这类竖屏应用
     // 在横屏面板下依旧是两侧黑边。这里用随包的离线 APK 清单解析补一次，
@@ -2721,6 +3285,14 @@ if (!gotLock) {
     // F11 全屏 / 窗口切换；全局快捷键只在 ApkStart 活着时有效
     try {
       globalShortcut.register('F11', () => { toggleDisplayMode(); });
+    } catch (_) { /* ignore */ }
+    // 旋转快捷键：原生窗口模式下壳窗口是隐藏的，标题栏里的 Ctrl+R 收不到焦点，
+    // 所以再注册一个全局组合键。用 Ctrl+Alt+R 而不是 Ctrl+R —— 后者会和
+    // 浏览器/编辑器的「刷新」抢键，全局注册会直接废掉用户其它程序的刷新。
+    try {
+      globalShortcut.register('CommandOrControl+Alt+R', () => {
+        if (currentAppPkg) rotateCurrentApp().catch(() => {});
+      });
     } catch (_) { /* ignore */ }
 
     const args = parseArgs(process.argv);
@@ -2887,12 +3459,45 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     // 正常关闭窗口时只隐藏到托盘（close 事件已拦截），
     // 走到这里说明是真正要退出，必须放行，否则进程会残留并占住单实例锁。
+    // 记一行：排查「应用窗口明明开着，ApkStart 却自己没了」时，这行能直接
+    // 区分「所有窗口被收干净」和「进程被外部杀掉」。
+    appLog(`window-all-closed quitting=${quitting}`);
     if (quitting) app.exit(0);
   });
 
+  // 渲染进程 / GPU 进程崩溃时，Electron 默认只是让窗口变白，不一定会退出主进程；
+  // 但它是「画面突然没了」最常见的原因，一定要在日志里留痕。
+  app.on('child-process-gone', (_e, d) => {
+    try {
+      appLog(`child-process-gone type=${d && d.type} reason=${d && d.reason} exit=${d && d.exitCode}`);
+    } catch (_) { /* 日志写不进去不影响 */ }
+  });
+
   let quitReady = false;
+  /**
+   * 只在「运行时还归我管」时才停掉它。
+   *
+   * 双实例交替是真实场景：用户点应用没反应 → 再点一次。第二次启动时第一次
+   * 已经释放了单实例锁但还没退干净，新实例接管了模拟器并开始 am start；
+   * 旧实例随后执行 dispose()，把新实例正在用的模拟器一起杀掉 ——
+   * 日志里就是「运行时已退出（code=0）」紧跟「device 'emulator-5554' not found」。
+   * owner.pid 由每次启动覆盖，所以谁最后启动谁才是主人。
+   */
+  const releaseRuntime = () => {
+    let mine = true;
+    try {
+      const owner = Number(String(fs.readFileSync(path.join(store.DATA_DIR, 'owner.pid'), 'utf8')).trim());
+      mine = !owner || owner === process.pid;
+    } catch (_) { mine = true; }
+    if (mine) {
+      runtime?.dispose();
+    } else {
+      appLog('另一个实例已接管运行时，跳过停止（否则会误杀它的模拟器）');
+    }
+  };
   app.on('before-quit', (e) => {
     quitting = true;
+    appLog(`before-quit ready=${quitReady}`);
     // 退出前必须先让窗口代理把模拟器窗口「摘下 + 藏好」。这一步是异步的
     // （要等代理回包），所以第一次 before-quit 先拦下来，收尾完成再真正退出。
     // 少了这一步，宿主窗口一销毁，Windows 会把模拟器子窗口重挂到桌面并显示出来——
@@ -2906,7 +3511,7 @@ if (!gotLock) {
       const finish = () => {
         try { winAgent?.dispose(); } catch (_) { /* ignore */ }
         try { wheelRouter?.dispose(); } catch (_) { /* ignore */ }
-        runtime?.dispose();
+        releaseRuntime();
         // 隐藏的图标解码窗口也算一个窗口，不关掉会让 window-all-closed 永远不触发
         try { if (decodeWindow && !decodeWindow.isDestroyed()) decodeWindow.destroy(); } catch (_) { /* ignore */ }
         app.quit();
@@ -2916,7 +3521,7 @@ if (!gotLock) {
     }
     try { winAgent?.dispose(); } catch (_) { /* ignore */ }
     try { wheelRouter?.dispose(); } catch (_) { /* ignore */ }
-    runtime?.dispose();
+    releaseRuntime();
     try { if (decodeWindow && !decodeWindow.isDestroyed()) decodeWindow.destroy(); } catch (_) { /* ignore */ }
   });
 }

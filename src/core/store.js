@@ -43,6 +43,11 @@ const APPS_FILE = path.join(DATA_DIR, 'apps.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
 const DEFAULT_SETTINGS = {
+  // 界面语言：auto = 跟随系统；zh / en / ru / vi / es / pt / ja / ko = 固定。
+  // 老用户升级时若配置里没有这个字段，会迁移成 zh（保持升级前的中文界面）。
+  uiLanguage: 'auto',
+  // 首次语言选择引导是否已处理：全新安装为 false，UI 首次打开弹出选择卡后置 true。
+  uiLanguageSelected: true,
   adbPath: '',
   device: '127.0.0.1:5555',
   /**
@@ -65,11 +70,17 @@ const DEFAULT_SETTINGS = {
     // 带窗口的模拟器是原生 60fps + 原生鼠标键盘，ApkStart 只负责把它打扮成应用窗口。
     headless: false,
     gpuMode: 'auto',         // auto = 按 emulator 版本自动挑后端并逐级降级
+    // 独显/核显偏好：auto=系统默认 | discrete=独显优先 | integrated=核显优先。
+    // 通过 Windows UserGpuPreferences 给 emulator.exe 指定，让 host 渲染真正吃到目标 GPU。
+    gpuPreference: 'auto',
     // 上次「拉起就崩」的渲染后端（格式 `<emulator版本>|<gpu>`）；auto 模式下下次把它排到最后，
     // 免得每次开机都先白等 20 多秒再退到软件渲染。升级运行时会自动失效。
     badGpu: '',
     forceTcg: false,         // 保留给高级排障；正常路径已由 doctor 自动回退
     audio: true,             // 安卓应用的声音（提示音/视频）。关闭可省一点 CPU
+    // 麦克风输入：默认开启，让应用能用 PC 麦克风（语音/通话/录音）。
+    // 关掉后 config.ini 写 hw.audioInput=none，guest 里查不到录音设备。
+    microphone: true,
     // ---- 轻量容器（默认全开省资源，用户可逐项关掉）----
     liteMode: true,          // 收敛 vCPU 配额，避免 qemu 占满物理核拖慢 Windows
     // 一句话策略：save（省资源）/ balanced（均衡）/ smooth（流畅，视频·游戏优先）。
@@ -122,7 +133,10 @@ const DEFAULT_SETTINGS = {
     dir: '',                 // 空 = %APPDATA%\apkstart\runtime
     qemuUrl: '',             // 手动指定 QEMU 安装包地址
     isoUrl: '',              // 手动指定系统镜像地址
-    isoPath: '',             // 系统镜像（ISO）路径
+    isoPath: '',             // 系统镜像（ISO）路径（遗留 QEMU 安装模式）
+    // 自定义系统镜像目录：指向含 system.img + kernel-ranchu 的目录（Android SDK
+    // system-images 结构），优先于内置镜像，配置了就不再联网下载镜像。
+    customSysImgDir: '',
     diskPath: '',            // 安装系统的虚拟磁盘
     diskSizeGB: 24,
     headless: false,         // 不显示虚拟机窗口（仅调试）
@@ -165,6 +179,12 @@ const DEFAULT_SETTINGS = {
   // 启动欢迎卡：lastDate 记录上次自动弹出的日期（手动打开时一天最多一次），
   // disabled = 用户勾了「不再自动弹出」。
   welcome: { lastDate: '', disabled: false },
+  /**
+   * 自动检测（自动 debug）：定时把机器状态采一遍，把问题清单推给界面。
+   * auto = 是否定时跑；intervalMin = 间隔（分钟）；
+   * notify = 出现「新的严重问题」时弹系统通知（老问题不重复打扰）。
+   */
+  debug: { auto: true, intervalMin: 10, notify: true },
   display: {
     mode: 'window',          // window（竖屏窗口，可自由拉伸） | fullscreen（自动适配屏幕）
     portrait: '900x1600',    // 窗口模式的竖屏分辨率，可在设置里调大小
@@ -185,9 +205,19 @@ const DEFAULT_SETTINGS = {
     // 越过 Android 的平板断点）。红果短剧这类应用只有在平板排版下才有双列剧集页，
     // 也是用户要的「平板模式」。关掉就回到镜像默认密度（手机排版）。
     tabletMode: true,
-    // 窗口模式：true=把安卓画面嵌进 ApkStart 自己的窗口（观感统一）；
-    // false=让模拟器开自己的原生窗口（绕开嵌入固有的黑边/坐标错位/铺不满问题）。
-    windowEmbed: true,
+    // 窗口承载方式：false=让模拟器开自己的原生窗口（Qt 直接渲染，方向/缩放/输入
+    // 全由它自己管，帧率和拖动都跟手）；
+    // true=把安卓画面用 SetParent 塞进 ApkStart 的壳窗口（观感统一，标题栏带
+    // 旋转/最小化/最大化/关闭按钮）。
+    // 0.6.0 起默认原生窗口：嵌入模式要把别人的窗口重新布局进自己客户区，
+    // 在缩放、旋转、切换应用时会掉帧，还常伴随黑边/坐标错位/铺不满 ——
+    // 这类问题在嵌入方式下无法根治，原生窗口从根上绕开。
+    // 两种模式仍然都能在设置里选（display.windowEmbed）。
+    windowEmbed: false,
+    // 镜像内「自动旋转」开关：默认打开（写 guest 的 accelerometer_rotation=1），
+    // 面板方向仍由 wm user-rotation lock + set-ignore-orientation-request 决定，
+    // 不会被传感器带歪。关掉可回到旧的强制锁定行为。
+    autoRotate: true,
   },
 };
 
@@ -255,7 +285,27 @@ const store = {
   STORE_BUILD,
 
   getSettings() {
-    const s = deepMerge(DEFAULT_SETTINGS, readJson(SETTINGS_FILE, {}));
+    const existing = readJson(SETTINGS_FILE, {});
+    const s = deepMerge(DEFAULT_SETTINGS, existing);
+    /**
+     * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户，保持他们看到的
+     * 中文界面；全新安装（没有 settings.json）才默认 auto，按系统语言选。
+     * 非法值一律回落到中文，避免手改配置把界面搞成空白。
+     */
+    const VALID_LANGS = ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko'];
+    const freshInstall = !fs.existsSync(SETTINGS_FILE);
+    if (existing.uiLanguage === undefined) {
+      s.uiLanguage = freshInstall ? 'auto' : 'zh';
+    } else if (!VALID_LANGS.includes(s.uiLanguage)) {
+      s.uiLanguage = 'zh';
+    }
+    /**
+     * 首次语言选择引导：全新安装且用户还没选过语言时置 false，UI 会在第一次
+     * 打开时弹出语言选择卡。老用户/已选过的保持 true，不重复打扰。
+     */
+    if (existing.uiLanguageSelected === undefined) {
+      s.uiLanguageSelected = freshInstall ? false : true;
+    }
     /**
      * 0.5.6 起没有第三方底座了：老配置里的 mode=mumu / fydeos / attach，
      * 或者手改出来的任何其它值，一律当 builtin 处理，并把残留的第三方字段删掉。
@@ -275,6 +325,39 @@ const store = {
     // 旧版本用 Android freeform 小窗，现在整个模拟器窗口就是应用窗口，
     // 应用必须铺满这块屏幕，否则会出现「窗口里再套一个小窗」。
     s.freeform = false;
+
+    /**
+     * 窗口承载方式的最终裁决：**默认必须是模拟器原生窗口**。
+     *
+     * 0.5.9 曾把所有人强制迁到嵌入模式，结果嵌入方式（SetParent + 反复
+     * SetWindowPos 重排别人的窗口）在缩放/旋转/切应用时掉帧，并伴随黑边、
+     * 坐标错位、铺不满，是用户反馈最集中的一类问题。原生窗口由模拟器自己
+     * 渲染和排布，这些问题不存在，所以默认改回它。
+     *
+     * 这里不再只看「迁移标记」：只要用户**没有在设置页主动选过**
+     * （windowEmbedChosen 由设置页写入），读到的值一律纠正为原生，并存回磁盘。
+     * 之前的写法只要 windowEmbedMigrated2 已经是 true 就放手不管，于是老配置里
+     * 那句 windowEmbed:true 会一直生效 —— 用户升级后启动看到的仍是美化壳窗口，
+     * 却以为「默认设置没改」。判定基准只认「有没有主动选过」，其它标记都不算数。
+     */
+    try {
+      const raw = readJson(SETTINGS_FILE, {});
+      const d = (raw && raw.display) || {};
+      if (d.windowEmbedChosen !== true && d.windowEmbed !== false) {
+        s.display.windowEmbed = false;
+        s.display.windowEmbedMigrated2 = true;
+        // 立刻回写，保证配置文件本身也回到原生；用户其它字段原样保留。
+        writeJson(SETTINGS_FILE, {
+          ...raw,
+          // 全新安装首次读设置时这里会写盘；把刚算出的语言字段一起落盘，
+          // 否则第二次读会把「自己刚创建的文件」误判成老用户配置，语言被迁成中文。
+          uiLanguage: s.uiLanguage,
+          uiLanguageSelected: s.uiLanguageSelected,
+          display: { ...d, windowEmbed: false, windowEmbedMigrated2: true },
+        });
+      }
+    } catch (_) { /* 迁移失败不影响启动，保持读到的值 */ }
+
     return s;
   },
 

@@ -1,9 +1,24 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const appI18n = require('./core/i18n');
 
 const invoke = (channel, payload) => ipcRenderer.invoke(channel, payload);
 
-const api = {
+// 语言在窗口创建时由主进程同步给出；之后切语言走 i18n:lang 广播，
+// 不重载窗口、不打断正在运行的应用。
+try {
+  const boot = ipcRenderer.sendSync('i18n:bootstrap');
+  appI18n.setLanguage((boot && boot.lang) || 'zh');
+} catch (_) { /* 非 Electron 环境下按中文 */ }
+const langListeners = new Set();
+ipcRenderer.on('i18n:lang', (_e, next) => {
+  appI18n.setLanguage(next);
+  for (const cb of [...langListeners]) {
+    try { cb(next); } catch (_) { /* 单个监听器失败不影响其它窗口 */ }
+  }
+});
+
+contextBridge.exposeInMainWorld('apkstart', {
   info: () => invoke('app:info'),
   listApps: () => invoke('apps:list'),
   pickApk: () => invoke('apk:pick'),
@@ -15,6 +30,7 @@ const api = {
   createShortcut: (pkg) => invoke('app:shortcut', pkg),
   clearData: (pkg) => invoke('app:clearData', pkg),
   pin: (pkg, pinned) => invoke('app:pin', { pkg, pinned }),
+  setAppOrientation: (pkg, orientation) => invoke('app:setOrientation', { pkg, orientation }),
   revealApk: (pkg) => invoke('app:revealApk', pkg),
   revealApkDir: () => invoke('apk:reveal'),
   openDir: () => invoke('dialog:openDir'),
@@ -48,6 +64,14 @@ const api = {
   // 本机体检 / 自动配置
   preflightRun: () => invoke('preflight:run'),
   preflightApply: () => invoke('preflight:apply'),
+  // 自动检测（自动 debug）：定时采集 + 判定，产出按分类归组的问题清单
+  autodebugRun: () => invoke('autodebug:run'),
+  autodebugState: () => invoke('autodebug:state'),
+  autodebugConfig: (patch) => invoke('autodebug:config', patch || {}),
+  // 自动检测的修复动作
+  clearOrphans: () => invoke('app:clearOrphans'),
+  clearSnapshot: () => invoke('app:clearSnapshot'),
+  restartRuntime: () => invoke('runtime:restart'),
   // 驱动（兼容补丁）：列清单 / 导入 / 打开目录 / 导出本机模板 / 启用停用
   driversList: () => invoke('drivers:list'),
   driversImport: () => invoke('drivers:import'),
@@ -82,6 +106,7 @@ const api = {
   createDisk: (gb) => invoke('provision:createDisk', gb),
   importIso: () => invoke('provision:importIso'),
   importDisk: () => invoke('provision:importDisk'),
+  pickSysImgDir: () => invoke('provision:pickSysImgDir'),
 
   selfCheck: () => invoke('doctor:selfCheck'),
   clearLocks: () => invoke('app:clearLocks'),
@@ -98,11 +123,15 @@ const api = {
   assocStatus: () => invoke('assoc:status'),
   assocRegister: () => invoke('assoc:register'),
   assocUnregister: () => invoke('assoc:unregister'),
+  gpuStatus: () => invoke('gpu:status'),
+  gpuApply: () => invoke('gpu:apply'),
 
   syncShared: () => invoke('share:sync'),
   openSharedDir: () => invoke('share:open'),
 
   openExternal: (url) => invoke('shell:open', url),
+  // 0.6.2 内置手册：传 { topic } / { issue } / { error } 都会定位到对应章节
+  openManual: (payload) => invoke('manual:open', payload || {}),
   winMinimize: () => invoke('window:minimize'),
   winMaximize: () => invoke('window:maximize'),
   winClose: () => invoke('window:close'),
@@ -148,11 +177,23 @@ const api = {
 
   pathForFile: (file) => webUtils.getPathForFile(file),
 
+  // 渲染层本地化：词典以中文原文为 key，只影响显示，不参与逻辑
+  i18n: {
+    getLanguage: () => appI18n.getLanguage(),
+    t: (text, vars) => appI18n.t(text, vars),
+    lookup: (text) => appI18n.lookup(text),
+    // 冒烟测试用：把界面里没译到的中文打到渲染进程控制台
+    collect: process.env.APKSTART_I18N_COLLECT === '1',
+    onLanguageChange: (cb) => {
+      if (typeof cb === 'function') langListeners.add(cb);
+    },
+  },
+
   on: (channel, cb) => {
     const allowed = [
       'install:start', 'install:progress', 'install:done', 'install:error',
       'app:launched', 'runtime:log', 'toast', 'ui:navigate', 'provision:progress',
-      'update:progress', 'update:state',
+      'update:progress', 'update:state', 'autodebug:state',
     ];
     if (!allowed.includes(channel)) return () => {};
     const handler = (_e, payload) => cb(payload);

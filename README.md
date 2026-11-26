@@ -7,7 +7,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#)
 
-**Ejecutor de aplicaciones Android para Windows — instala y usa aplicaciones Android como si fueran software nativo de Windows.**
+**Windows 上的安卓应用运行器 —— 让安卓应用像 Windows 原生软件一样被安装和使用。**
+
+> **English UI / 英文界面**：Settings → **Interface Language** → **English**. The UI switches immediately; the built-in manual is still Chinese-only for now.
+
+注：本项目为早期版本，作者自娱自乐产物，所有修改都是作者下班和休息日在处理，开源免费，不插广告，暂时也不是很好用，没有找过营销号推广，无妄之灾。
 
 - 🖱️ **Doble clic en .apk para instalar**: Asocia archivos `.apk` en el Explorador de archivos de Windows; haz doble clic para analizar automáticamente → instalar → crear accesos directos en el escritorio, sin necesidad de abrir interfaces de emuladores pesados.
 - 🧩 **Un icono en el escritorio por aplicación**: Los iconos se extraen directamente del APK sin conexión y se convierten en archivos ICO multirresolución. Doble clic en el icono = inicio directo de la aplicación, exactamente igual a abrir un software nativo de Windows.
@@ -74,7 +78,65 @@ En Configuración → **Actualización de software** → «Comprobar actualizaci
 
 ## Compilación desde el código fuente
 
-Requisitos: Windows 10/11 x64, Node.js ≥ 20.
+1. 同时问 GitHub 与 Gitee 的最新版本，取版本号更高的那个（一个源超时/被墙不影响另一个）；
+2. 把「源站直连 / Gitee 同名资产 / 镜像前缀」列成候选，每个地址真下 256KB 测速，
+   只算「收到首字节之后」的吞吐（握手时间不计入，否则高延迟大带宽的源会被误判成慢）；
+3. 按实测速度排序，用最快的那条分块并行下载；失败自动换下一条。
+
+设置里的「下载与更新源」可以强制只用某一边（企业网络只放行一个域名时用），
+也可以关掉公共加速镜像、或改用自建镜像前缀。Gitee 附件单文件上限 100MB，
+便携包换用 7-Zip 的 deflate（`-mx=9`）压缩后是 **95.0MB**，所以 Gitee 上也是
+一个能直接双击解压的整包（以前要切成 `.part1/.part2` 手工拼接，那版已经废弃）。
+两个源的同名包体积并不完全一样，客户端按测速结果只挑一个源下完，不会混拼。
+
+两个仓库都是公开的，Gitee 的发行版列表匿名就能读，不需要填任何 token。
+（只有在 Gitee 限流返回 403/429 时，才需要在设置里填一个只读 token 提高额度。）
+
+
+**开箱即有的默认行为**（不用去设置里找）：
+
+- 开机自动启动，常驻托盘；双击桌面图标直接进应用。
+- 安装 APK 后自动创建**桌面 + 开始菜单**两份快捷方式，Windows 搜索能直接搜到应用名；老版本漏建的会在启动时自动补齐。
+- 应用窗口是原生渲染（非投屏）：**全屏**铺满屏幕高度并居中、保持手机比例不变形；**窗口模式**保持竖屏，可自由拖动缩放，每个应用的尺寸单独记忆。随时按 `F11` 或右键托盘切换。
+- 安装后自动授予应用申请的运行时权限，不会卡在系统授权框；应用闪退会自动重试、必要时重置应用数据后再拉起。
+- **网络直接用主机的网络**：安卓侧走 QEMU 用户态 NAT，出口复用主机的物理网卡，**不会在 Windows 上创建任何虚拟网卡 / 虚拟交换机**（不需要装驱动、也不多一个网络适配器）。不需要联网下载、不需要改任何网络设置。
+
+## 设置页：分好类，还能搜
+
+设置项越来越多，所以从 0.6.0 起设置页按用途分成八类，左侧一列导航：
+
+| 分类 | 装了什么 |
+|---|---|
+| 常用与安装 | 运行时与环境、一键完成、开机自启、磁盘占用与清理 |
+| 显示与窗口 | 显示模式、自动全屏、屏幕方向、镜像自动旋转、平板排版、窗口承载方式、安卓系统设置 |
+| 操作与输入 | 鼠标键位、键盘映射（游戏手柄） |
+| 性能与资源 | 资源策略、画质、数据分区、系统语言、中文输入法、快照、开机预热、高级参数 |
+| 网络与下载 | 更新与下载源、公共加速镜像、下载线程数 |
+| 诊断与修复 | 本机体检 · 自动配置、驱动 · 兼容补丁、自动检测 · 智能诊断 |
+| 集成与文件 | 桌面与应用、文件互通、系统集成 |
+| 更新与关于 | 软件更新、关于 |
+
+顶部还有一个搜索框：输入「横屏」「内存」「代理」等关键词，命中项**跨分类**显示，
+不会出现「搜到了却看不见」。上次停留的分类会记住，下次打开就在原地。
+
+## 自动检测（自动 debug）
+
+设置 → **诊断与修复** → 「自动检测 · 智能诊断」。后台定时把机器查一遍，出问题按分类列出来：
+
+- **运行时**：上次启动失败的真实原因、引导卡死、残留锁文件、孤儿模拟器进程、快照空壳、没有硬件加速
+- **设备连接**：adb 未授权（安卓弹了「允许 USB 调试吗」没人点）、offline、运行时在跑但 adb 看不到设备
+- **存储**：磁盘余量、数据分区配置值与实际值不一致（差量盘挡住扩容）、共享目录不可写
+- **设置**：屏幕方向策略与物理面板打架、独立窗口下的自动全屏不生效
+- **网络 / 日志**：安卓侧没网、下载源不通、最近日志里的错误
+
+每条问题都能一键处理（重启运行时、清锁、清孤儿进程、作废快照、清理磁盘、重置安卓网络…）。
+修复后自动复检。
+
+两条原则：**探测失败不会被当成问题**（拿不到状态就报「不知道」，绝不瞎报），
+**只在新问题出现时提醒一次**（老问题不重复打扰，恢复了只静默记账）。
+默认每 10 分钟一次，可在同一页关掉或改间隔。
+
+## 从源码构建
 
 ```powershell
 # 1. Clonar el repositorio

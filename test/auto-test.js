@@ -205,6 +205,44 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
   await test('ARM 翻译层崩溃能给出可执行的中文结论', () => {
     const s = friendlyLaunchError('F DEBUG: DoBadTrampoline libndk_translation SIGABRT', 'com.phoenix.read');
     assert(s.includes('ARM 翻译层') && s.includes('兼容镜像'), s);
+    // 0.6.3 单镜像：不能再无条件承诺「会自动切换重试」，要说清「已启用则属限制」
+    assert(s.includes('已启用') && s.includes('限制'), `文案要说清单镜像下的真实后果：${s}`);
+  });
+
+  await test('反模拟 / 安全校验导致的退出给出「限制不是故障」的中文说明', () => {
+    for (const raw of [
+      'emulator detected, exiting',
+      'SafetyNet attest failed',
+      '检测到模拟器环境 主动退出',
+      'anti-debug hook detected',
+    ]) {
+      const s = friendlyLaunchError(raw, 'com.bank.app');
+      assert(s.includes('限制') && s.includes('不是故障'), `${raw} → ${s}`);
+      assert(s.includes('手册 6.3'), `应指向手册 6.3：${s}`);
+    }
+    // 不能把反模拟误说成翻译层崩溃而让用户白等一次镜像切换
+    const s = friendlyLaunchError('emulator detected', 'com.bank.app');
+    assert(!s.includes('自动切换'), `反模拟不该承诺切镜像：${s}`);
+  });
+
+  await test('反模拟崩溃报错能定位到手册 6.3', () => {
+    const manual = require('../src/core/manual');
+    const s = friendlyLaunchError('emulator detected / play integrity failed', 'com.bank.app');
+    const t = manual.topicForError(s);
+    assert(t.id === 'arm', `反模拟报错应到 ARM/6.3 章节，实际 ${t.id}`);
+  });
+
+  await test('启动崩溃重试按真实翻译能力判断，不看镜像文件在不在', () => {
+    const root = path.join(__dirname, '..');
+    const inst = fs.readFileSync(path.join(root, 'src', 'core', 'installer.js'), 'utf8');
+    const at = inst.indexOf('const hasArm = await runningHasArm(rt.client)');
+    const blk = inst.slice(at, at + 1400);
+    // 旧写法 !playImageInfo().ok 在单镜像架构下恒 false，是永不执行的死代码
+    assert(!/e\.code === 'APP_CRASHED' && !this\.runtime\.provisioner\.playImageInfo\(\)\.ok/.test(inst),
+      '启动崩溃重试条件不能再依赖 !playImageInfo().ok');
+    assert(/runningHasArm\(rt\.client\)/.test(blk), '要看当前这台运行时的真实翻译能力');
+    assert(/needSwitch/.test(blk) && /playReady/.test(blk), '未开翻译层或缺镜像文件才切换重试');
+    assert(/throw e/.test(blk), '翻译层已生效时如实抛出限制结论，不做无意义重启');
   });
 
   console.log('\n[sharer 不再来回搬运（磁盘写满的元凶）]');
@@ -570,12 +608,14 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(calls.length === 1 && /input tap/.test(calls[0]), `应发一次 input tap，实际: ${calls.join('|')}`);
   });
 
-  await test('GPU 厂商检测：返回已知值或 unknown，AMD 机器 swangle 优先', () => {
+  await test('GPU 厂商检测：返回已知值或 unknown；host 优先（独显/核显真正参与渲染）', () => {
     const doc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'doctor.js'), 'utf8');
     assert(/detectGpuVendor/.test(doc), '要有 detectGpuVendor 函数');
     assert(/Get-CimInstance Win32_VideoController/.test(doc), '要用 PowerShell CIM（wmic 在 Win11 24H2+ 已移除）');
-    assert(/vendor === 'amd'[\s\S]{0,200}swangle.*host/.test(doc), 'AMD 机器应把 swangle 排在 host 前面');
     const d = require('../src/core/doctor');
+    // 0.6.4：任何厂商都 host 优先，不再把 AMD/Intel 强制降到软件渲染
+    assert(d.gpuCandidates('37.3.8.0')[0] === 'host', 'host 必须排第一，才能调用独显/核显');
+    assert(!/vendor === 'amd'[\s\S]{0,200}return \['swangle'/.test(doc), '不应再把 AMD 强制降级到 swangle');
     const v = d.detectGpuVendor();
     assert(['nvidia', 'amd', 'intel', 'unknown'].includes(v), `返回值应为已知厂商或 unknown，实际: ${v}`);
   });
@@ -673,17 +713,32 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/-no-window/.test(headless));
   });
 
-  await test('音频：默认开启（不带 -no-audio），关闭后才带 -no-audio', () => {
+  await test('音频：默认开启不带 -no-audio；声音+麦克风都关才带', () => {
     const { EmulatorEngine } = require('../src/core/emulator');
     const emu = new EmulatorEngine(path.join(__dirname, '..'));
-    // 覆盖 settings getter：默认开启不应有 -no-audio
-    Object.defineProperty(emu, 'settings', { configurable: true, get: () => ({ engine: { audio: true } }) });
-    const on = emu.buildArgs({ headless: false, gpu: 'software' }).join(' ');
-    assert(!/-no-audio/.test(on), 'audio=true 时不应传 -no-audio');
-    // 关闭后才应带 -no-audio
-    Object.defineProperty(emu, 'settings', { configurable: true, get: () => ({ engine: { audio: false } }) });
-    const off = emu.buildArgs({ headless: false, gpu: 'software' }).join(' ');
-    assert(/-no-audio/.test(off), 'audio=false 时应传 -no-audio');
+    const argsFor = (engine) => {
+      Object.defineProperty(emu, 'settings', { configurable: true, get: () => ({ engine }) });
+      return emu.buildArgs({ headless: false, gpu: 'software' }).join(' ');
+    };
+    assert(!/-no-audio/.test(argsFor({ audio: true })), '默认不应传 -no-audio');
+    assert(!/-no-audio/.test(argsFor({ audio: false })), '只关声音时麦克风还开着，不能传 -no-audio');
+    assert(!/-no-audio/.test(argsFor({ audio: true, microphone: false })), '只关麦克风时声音还开着，不能传 -no-audio');
+    assert(/-no-audio/.test(argsFor({ audio: false, microphone: false })), '声音与麦克风都关才传 -no-audio');
+  });
+
+  await test('麦克风：默认写 hw.audioInput=yes，关闭后写 no', () => {
+    const { EmulatorEngine } = require('../src/core/emulator');
+    const emuOn = new EmulatorEngine(path.join(__dirname, '..'));
+    Object.defineProperty(emuOn, 'settings', { configurable: true, get: () => ({ engine: { microphone: true } }) });
+    const on = emuOn.ensureAvd({ memoryMB: 2048, cores: 2, gpu: 'software', dataMB: 4096, accel: 'auto' });
+    assert(/^hw\.audioInput=yes$/m.test(fs.readFileSync(path.join(on.avdDir, 'config.ini'), 'utf8')), '默认应开启麦克风');
+
+    const emuOff = new EmulatorEngine(path.join(__dirname, '..'));
+    Object.defineProperty(emuOff, 'settings', { configurable: true, get: () => ({ engine: { microphone: false } }) });
+    const off = emuOff.ensureAvd({ memoryMB: 2048, cores: 2, gpu: 'software', dataMB: 4096, accel: 'auto' });
+    assert(/^hw\.audioInput=no$/m.test(fs.readFileSync(path.join(off.avdDir, 'config.ini'), 'utf8')), '关闭后应写 no');
+    // 还原成默认，避免污染后续共用同一个 AVD 配置的测试
+    emuOn.ensureAvd({ memoryMB: 2048, cores: 2, gpu: 'software', dataMB: 4096, accel: 'auto' });
   });
 
   await test('旧配置强制迁移：无头与「启动后退出」不再生效', () => {
@@ -2104,6 +2159,52 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     }
   });
 
+  await test('用户自定义系统镜像目录必须优先于内置镜像，且不再触发下载', () => {
+    const fs2 = require('fs');
+    const os2 = require('os');
+    const tmp = fs2.mkdtempSync(path.join(os2.tmpdir(), 'custom-img-'));
+    const oldAppData = process.env.APPDATA;
+    process.env.APPDATA = path.join(tmp, 'appdata');
+    const sparse = (file, size) => {
+      fs2.mkdirSync(path.dirname(file), { recursive: true });
+      fs2.writeFileSync(file, '');
+      fs2.truncateSync(file, size);
+    };
+    try {
+      const store = require('../src/core/store');
+      const { Provisioner } = require('../src/core/provision');
+      const customDir = path.join(tmp, 'my-images', 'system-images', 'android-34', 'google_apis', 'x86_64');
+      sparse(path.join(customDir, 'system.img'), 320 * 1024 * 1024);
+      fs2.writeFileSync(path.join(customDir, 'kernel-ranchu'), 'x');
+
+      // 未配置时走内置逻辑（没有内置镜像 → 不 ok）
+      store.saveSettings({ runtime: { customSysImgDir: '', dir: path.join(tmp, 'empty-rt') } });
+      const p0 = new Provisioner(path.join(tmp, 'empty-app'));
+      assert(p0.customImageInfo() === null, '未配置自定义目录应返回 null');
+
+      // 配置后：三个入口都应识别自定义镜像
+      store.saveSettings({ runtime: { customSysImgDir: customDir } });
+      const p = new Provisioner(path.join(tmp, 'empty-app'));
+      const c = p.customImageInfo();
+      assert(c && c.ok === true && c.custom === true, '自定义镜像应识别为有效');
+      assert(c.api === 34 && c.tag === 'google_apis' && c.abi === 'x86_64', '应从目录名推断 api/tag/abi');
+      const sys = p.systemImageInfo();
+      const play = p.playImageInfo();
+      assert(sys.ok && sys.custom && path.normalize(sys.dir) === path.normalize(customDir), 'systemImageInfo 应优先自定义');
+      assert(play.ok && play.custom && path.normalize(play.dir) === path.normalize(customDir), 'playImageInfo 也应优先自定义，避免覆盖');
+
+      // 校验函数：无效目录（缺 kernel）应明确失败
+      const bad = path.join(tmp, 'bad');
+      sparse(path.join(bad, 'system.img'), 320 * 1024 * 1024);
+      const v = p.validateSysImgDir(bad);
+      assert(v.ok === false && /kernel/.test(v.note), '缺 kernel 的目录应判无效并说明原因');
+      assert(p.validateSysImgDir(path.join(tmp, 'not-exist')).ok === false, '不存在的目录应判无效');
+    } finally {
+      if (oldAppData === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldAppData;
+      fs2.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   console.log('\n[资源策略 / 磁盘分配 / 日志上限]');
 
   await test('资源策略一处切换，自动翻译成 vCPU/优先级/分辨率', () => {
@@ -2319,7 +2420,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const root = path.join(__dirname, '..');
     const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
     const launchIdx = mainJs.indexOf('async function runLaunch(');
-    const body = mainJs.slice(launchIdx, launchIdx + 1600);
+    const body = mainJs.slice(launchIdx, launchIdx + 2600);
     const hideIdx = body.indexOf('mainWindow.hide()');
     const openIdx = body.indexOf('openAppWindow(pkg');
     assert(hideIdx > 0 && openIdx > 0, '两个调用都要在 runLaunch 里');
@@ -2373,6 +2474,12 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/if \(this\.detachedMode && !this\._showWhileWaiting\) return;/.test(appwin),
       'ready-to-show 只在 showWhileWaiting 时才显示壳窗口');
     assert(/正在为《[\s\S]{0,40}切换到/.test(mainJs), '提示文案要说清为什么慢');
+    // 真正开始换向重启时，pre-attach 可能已经把壳窗口收起来了 —— 必须再亮一次，
+    // 否则重启那 40 秒桌面全空（用户以为程序退出了）。
+    assert(/appWin\.showWaiting\(/.test(mainJs), '重启换向前要重新亮出等待窗口');
+    assert(/waitingForRestart/.test(appwin), '要有「正在等待重启」标记');
+    // 启动阶段的 pre-attach 轮询看到标记必须让路，不能把等待窗口又 hide 掉
+    assert(/if \(appWin\.waitingForRestart\)/.test(mainJs), 'pre-attach 要让路');
   });
 
   await test('标题要在 show 之前设，否则会闪上一个应用的名字', () => {
@@ -2427,6 +2534,16 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     // stop() 关干净后必须丢掉启动器句柄，否则 running() 永远为 true
     const stopFn = emuJs.slice(emuJs.indexOf('async stop('), emuJs.indexOf('async stop(') + 1800);
     assert(/killAttempt\(\)[\s\S]{0,200}this\.proc = null;/.test(stopFn), 'stop() 收尾要清掉 this.proc');
+    // engine 层还要防另一种假象：模拟器刚退出时 adb 仍短时报 device，
+    // isOnline() 于是判成就绪，后续命令全部 device not found。
+    const engineJs = fs.readFileSync(path.join(root, 'src', 'core', 'engine.js'), 'utf8');
+    const inner = engineJs.slice(engineJs.indexOf('async _ensureInner('), engineJs.indexOf('async _ensureInner(') + 2200);
+    assert(/getprop sys\.boot_completed/.test(inner), 'ensure 要补一条真实命令验证设备可用');
+    assert(/probe !== null/.test(inner), '命令不通时不能复用旧客户端');
+    // 换向前后要等 adb 侧设备真的消失，再拉起新机器
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    const rot = mainJs.slice(mainJs.indexOf('async function restartForOrientation'), mainJs.indexOf('async function restartForOrientation') + 2600);
+    assert(/c\.isOnline\(\)\.catch\(\(\) => false\)/.test(rot), 'stop 后要等 adb 设备消失');
   });
 
   await test('Windows Terminal 弹出的开机黑框也要能认出来', () => {
@@ -2563,8 +2680,337 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/iconIndex: 0/.test(shortcutJs), 'iconIndex 要是 0');
   });
 
+  await test('红果横屏：方向决策必须收敛到纯函数，覆盖优先于 APK 清单', () => {
+    const root = path.join(__dirname, '..');
+    const o = require('../src/core/orientation');
+
+    // 强制模式最高优先级
+    assert(o.resolveLandscape({ mode: 'landscape', orientation: 'portrait', orientationOverride: 'portrait' }) === true,
+      '强制横屏要盖过一切');
+    assert(o.resolveLandscape({ mode: 'portrait', orientation: 'landscape', orientationOverride: 'landscape' }) === false,
+      '强制竖屏要盖过一切');
+    // 单应用覆盖优先于 APK 清单声明 —— 红果 APK 声明 portrait，用户点横屏后必须横过来
+    assert(o.resolveLandscape({ mode: 'auto', orientation: 'portrait', orientationOverride: 'landscape' }) === true,
+      'per-app 横屏覆盖要盖过 APK 的 portrait 声明');
+    assert(o.resolveLandscape({ mode: 'auto', orientation: 'landscape', orientationOverride: 'portrait' }) === false,
+      'per-app 竖屏覆盖要盖过 APK 的 landscape 声明');
+    // 没覆盖时跟 APK 声明，再没有就跟面板
+    assert(o.resolveLandscape({ mode: 'auto', orientation: 'portrait' }) === false, '无覆盖时跟 APK 声明');
+    assert(o.resolveLandscape({ mode: 'auto', orientation: null, panelLandscape: true }) === true, '跟随重力时跟面板');
+    // 旋转取反 + 覆盖值往返一致（旋转按钮写覆盖、下次启动读回来必须是同一个方向）
+    assert(o.flipLandscape(false) === true && o.flipLandscape(true) === false, 'flip 要取反');
+    assert(o.parseOverride(o.overrideValue(true)) === true, '横屏覆盖值往返一致');
+    assert(o.parseOverride(o.overrideValue(false)) === false, '竖屏覆盖值往返一致');
+
+    // 三个入口必须都走同一个决策函数，不能再各算各的（红果横不过来的根因）
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    assert(/wantLandscapeFor\(pkg\)\s*\)?\.?\s*/.test(mainJs) && /orientation\.resolveLandscape/.test(mainJs),
+      'wantLandscapeFor 要走 resolveLandscape');
+    assert(/async function rotateCurrentApp\(\)/.test(mainJs), '要有统一的旋转入口');
+    assert(/orientation\.flipLandscape\(current\)/.test(mainJs), '旋转入口要用同一个 flip');
+    assert(/orientation\.overrideValue\(next\)/.test(mainJs), '旋转入口要写同一个覆盖值');
+    const shellJs = fs.readFileSync(path.join(root, 'src', 'ui', 'shell.js'), 'utf8');
+    assert(/shell\.rotate\(\)/.test(shellJs), '标题栏旋转按钮要走统一入口');
+  });
+
+  await test('镜像自动旋转默认打开，但面板方向仍由 wm 锁定', () => {
+    const root = path.join(__dirname, '..');
+    const o = require('../src/core/orientation');
+    // 默认（没设置 / 没关过）= 打开
+    assert(o.autoRotateSetting({}) === '1', '默认打开自动旋转');
+    assert(o.autoRotateSetting({ display: {} }) === '1', 'display 为空也算默认打开');
+    assert(o.autoRotateSetting({ display: { autoRotate: false } }) === '0', '用户显式关掉才返回 0');
+    // store 默认要写 true
+    const storeJs = fs.readFileSync(path.join(root, 'src', 'core', 'store.js'), 'utf8');
+    assert(/autoRotate:\s*true/.test(storeJs), 'store 默认 autoRotate=true');
+    // adb 两段都要写加速度开关，且保留方向锁权威命令（测试前面已断言 lock 0 / ignore-request）
+    const adbJs = fs.readFileSync(path.join(root, 'src', 'core', 'adb.js'), 'utf8');
+    assert(/accelerometer_rotation \$\{guestAutoRotate\(\)\}/.test(adbJs), 'adb 要用 guestAutoRotate 值');
+  });
+
+  await test('窗口模式：默认原生窗口，两种模式可在设置里切换，且只迁移一次', () => {
+    const root = path.join(__dirname, '..');
+    const storeJs = fs.readFileSync(path.join(root, 'src', 'core', 'store.js'), 'utf8');
+    // 0.6.0：嵌入模式（SetParent）缩放/旋转时掉帧且有黑边、坐标错位，
+    // 默认改为让模拟器开自己的原生窗口。
+    assert(/windowEmbed:\s*false,\s*\n\s*\/\/ 镜像内/.test(storeJs), 'defaultSettings.display.windowEmbed 必须是 false');
+    // 一次性迁移：只迁「没主动选过」的配置，用户自己选的不能被反复扳回来
+    assert(/windowEmbedMigrated2/.test(storeJs), '要有一次性迁移标记');
+    assert(/windowEmbedChosen !== true/.test(storeJs), '主动选过的配置不迁移');
+    // 只看标记不够：老配置可能是「migrated2=true 但值仍是 true」（迁移没落盘 / 手改过），
+    // 那种情况以前会被原样放过 → 启动又是美化壳窗口。判定基准必须是「有没有主动选过」。
+    const migBody = storeJs.slice(storeJs.indexOf('窗口承载方式的最终裁决'), storeJs.indexOf('窗口承载方式的最终裁决') + 1200);
+    assert(/d\.windowEmbedChosen !== true && d\.windowEmbed !== false/.test(migBody),
+      '迁移条件不能依赖 windowEmbedMigrated2，否则旧标记会漏迁');
+    // 原生窗口要尽早接出来，别让用户对着美化等待页干等
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    assert(/pre-attach detached ok/.test(mainJs), '启动时要先尝试把模拟器原生窗口接出来');
+    // 接管失败必须重试，否则壳窗口一直停在屏幕上（用户看到的「美化窗口」）
+    const attachBody = mainJs.slice(mainJs.indexOf('async function attachAppWindow'), mainJs.indexOf('async function attachAppWindow') + 2200);
+    assert(/for \(let i = 0; i < 4; i \+= 1\)/.test(attachBody), '原生窗口接管要重试');
+    assert(/临时退回嵌入模式/.test(attachBody), '四轮都失败要兜底，不能留黑屏');
+    const appJs = fs.readFileSync(path.join(root, 'src', 'ui', 'app.js'), 'utf8');
+    assert(/windowEmbedChosen:\s*true/.test(appJs), '设置页切换时要写入「已主动选择」标记');
+    const indexHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+    assert(/setWindowEmbed/.test(indexHtml), '设置里要有窗口模式切换入口');
+    // 原生窗口排在第一个选项，用户进设置第一眼看到的就是默认值
+    const sel = indexHtml.slice(indexHtml.indexOf('id="setWindowEmbed"'), indexHtml.indexOf('id="setWindowEmbed"') + 400);
+    assert(sel.indexOf('value="detached"') < sel.indexOf('value="embed"'), '原生窗口应为默认选项（排在前面）');
+  });
+
+  await test('窗口模式：探针与自动检测按新默认值判定', () => {
+    const root = path.join(__dirname, '..');
+    const probeJs = fs.readFileSync(path.join(root, 'src', 'core', 'autodebug-probe.js'), 'utf8');
+    // 只有显式 true 才算嵌入模式，未设置时按原生窗口处理
+    assert(/windowEmbed:\s*!!\(settings\.display && settings\.display\.windowEmbed === true\)/.test(probeJs),
+      '探针要按「显式 true 才算嵌入」判定');
+  });
+
+  await test('加载速度：网络状态新鲜缓存快速复用，运行时停止即作废', () => {
+    const root = path.join(__dirname, '..');
+    const engineJs = fs.readFileSync(path.join(root, 'src', 'core', 'engine.js'), 'utf8');
+    // waitForNetwork 命中 8 秒内的缓存直接返回，省掉连续调用的 adb 往返
+    assert(/cached\.ok && Date\.now\(\) - cached\.at < 8000/.test(engineJs), 'waitForNetwork 要复用新鲜网络缓存');
+    // stop() 里清掉缓存，重启后不会误用关机前的旧状态导致黑屏
+    const stopBody = engineJs.slice(engineJs.indexOf('async stop('), engineJs.indexOf('async stop(') + 400);
+    assert(/this\._lastNetwork = null/.test(stopBody), 'stop 要清掉网络缓存');
+  });
+
+  await test('打包必须带上生产依赖（否则 @napi-rs/lzma 缺失、镜像展不开、应用全打不开）', () => {
+    const root = path.join(__dirname, '..');
+    const packJs = fs.readFileSync(path.join(root, 'build', 'pack.js'), 'utf8');
+    const pkg = require(path.join(root, 'package.json'));
+
+    // 0.5.9 的致命回归：pack.js 只复制 src/，没带 node_modules，
+    // 打包版一启动就 Cannot find module '@napi-rs/lzma'，所有应用都打不开。
+    assert(pkg.dependencies && pkg.dependencies['@napi-rs/lzma'],
+      '@napi-rs/lzma 必须在 dependencies 里（解压 system.img.xz 需要）');
+    assert(/node_modules/.test(packJs) && /dependencies/.test(packJs),
+      'pack.js 要按 package.json 的 dependencies 复制生产依赖');
+    assert(/startsWith\('@'\)/.test(packJs),
+      '作用域包要连整个 scope 一起复制（原生二进制在 @napi-rs/*-win32-x64-msvc）');
+    // 解压路径上真要能找到它：本地 node_modules 里必须装好
+    const lzmaDir = path.join(root, 'node_modules', '@napi-rs', 'lzma');
+    assert(fs.existsSync(lzmaDir), '本机要装好 @napi-rs/lzma 才能打包');
+  });
+
+  await test('镜像解压缺 lzma 时给可读错误，而不是一长串 require stack', () => {
+    const root = path.join(__dirname, '..');
+    const provJs = fs.readFileSync(path.join(root, 'src', 'core', 'provision.js'), 'utf8');
+    assert(/LZMA_MISSING/.test(provJs), '缺 lzma 要用 LZMA_MISSING 错误码');
+    assert(/安装包不完整/.test(provJs), '错误文案要直说安装包不完整，别让用户以为电脑坏了');
+    // 不能再是无保护的 require.resolve：那会在缺依赖时抛原始模块错误
+    assert(/try\s*\{[^}]*require\.resolve\('@napi-rs\/lzma'\)/.test(provJs),
+      'require.resolve 要包在 try 里，失败时给友好错误');
+  });
+
+  await test('按键错位：关掉大屏任务栏（Taskbar）', () => {
+    const root = path.join(__dirname, '..');
+    const adbJs = fs.readFileSync(path.join(root, 'src', 'core', 'adb.js'), 'utf8');
+    // 平板密度（sw606dp）会触发 Launcher 的 Taskbar：贴底、盖内容、按键挤在左下角
+    assert(/async disableLauncherTaskbar\(\)/.test(adbJs), '要有 disableLauncherTaskbar');
+    assert(/settings put global enable_taskbar 0/.test(adbJs), '任务栏开关用 global enable_taskbar');
+    // Launcher 只在启动时读一次开关，已起来必须重启才会消失
+    assert(/am force-stop com\.google\.android\.apps\.nexuslauncher/.test(adbJs), '要重启 Pixel Launcher');
+    // 每次启动都补一刀（幂等），并在开机初始化里做一次「检查+重启」
+    const pf = adbJs.slice(adbJs.indexOf('async prepareForeground('), adbJs.indexOf('async prepareForeground(') + 1600);
+    assert(/enable_taskbar 0/.test(pf), 'prepareForeground 要写任务栏开关');
+    const reset = adbJs.slice(adbJs.indexOf('async resetDisplayOverrides('), adbJs.indexOf('async resetDisplayOverrides(') + 1600);
+    assert(/disableLauncherTaskbar\(\)/.test(reset), 'resetDisplayOverrides 要调用 disableLauncherTaskbar');
+  });
+
+  await test('启动动画：守到应用第一帧再淡出', () => {
+    const root = path.join(__dirname, '..');
+    const adbJs = fs.readFileSync(path.join(root, 'src', 'core', 'adb.js'), 'utf8');
+    assert(/async waitForAppFirstFrame\(pkg/.test(adbJs), '要有 waitForAppFirstFrame');
+    // Android 12+ 在 Activity 首帧前会挂系统 Splash，判定就是它消失 + 焦点在目标包
+    assert(/Splash Screen/.test(adbJs), '要按系统 Splash 窗口判定首帧');
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    // 收动画前必须等首帧，否则用户看到白底 + 应用图标，以为卡死
+    const idx = mainJs.indexOf('waitForAppFirstFrame');
+    assert(idx > 0, 'main 要调用 waitForAppFirstFrame');
+    const after = mainJs.slice(idx, idx + 900);
+    assert(/finishBootAnimation/.test(after), '首帧之后才统一收启动动画');
+    // 判定必须用 `dumpsys window`：`dumpsys window windows` 里没有 mCurrentFocus，
+    // 会把焦点判断永远判成否，导致每次启动都白等满超时。
+    assert(/dumpsys window \| grep -E "Splash Screen\|mCurrentFocus"/.test(adbJs),
+      '首帧判定要用 dumpsys window（含 mCurrentFocus）');
+    // 红果这类重应用首帧要 15 秒以上，12 秒超时会把动画提前收掉
+    assert(/timeoutMs:\s*20000/.test(mainJs), '首帧等待给足 20 秒');
+  });
+
+  await test('启动动画：boot 遮罩与 splash 统一收尾，且保持到首帧', () => {
+    const root = path.join(__dirname, '..');
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    // 幂等的统一收尾函数：splash 窗口 + appWin 的 boot 遮罩一起收
+    assert(/const finishBootAnimation = \(\) =>/.test(mainJs), '要有统一收尾函数');
+    const fn = mainJs.slice(mainJs.indexOf('const finishBootAnimation'),
+      mainJs.indexOf('const finishBootAnimation') + 700);
+    assert(/bootAnimDone/.test(fn), '收尾必须幂等，避免多处触发重复收');
+    assert(/setState\(\{ ready: true/.test(fn), '收尾要通知 boot 遮罩淡出');
+    assert(/splashDone/.test(fn), '收尾要同时关掉早期 splash 窗口');
+    // launch 结束处不能再无条件 setState ready（会在白底 Splash 阶段提前收动画）
+    assert(/if \(!attachDoneEarly\) finishBootAnimation\(\)/.test(mainJs),
+      '只有没走提前接画面时才在 launch 结束直接收');
+    // 总保险丝：任何路径卡住都会强制收，绝不永久停在动画里
+    assert(/setTimeout\(finishBootAnimation, 24000\)/.test(mainJs), '要有 24 秒总保险丝');
+  });
+
+  await test('启动动画：图标用完整 PNG + 兜底，极简风视觉元素齐全', () => {
+    const root = path.join(__dirname, '..');
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    // 图标优先用原始 PNG（iconPath），不再用 ICO（Chromium <img> 渲染会缺角）
+    assert(/setIcon\(rec && \(rec\.iconPath \|\| rec\.icoPath\)\)/.test(mainJs),
+      '启动动画图标要用完整 PNG');
+    const shellHtml = fs.readFileSync(path.join(root, 'src', 'ui', 'shell.html'), 'utf8');
+    const shellCss = fs.readFileSync(path.join(root, 'src', 'ui', 'shell.css'), 'utf8');
+    const shellJs = fs.readFileSync(path.join(root, 'src', 'ui', 'shell.js'), 'utf8');
+    assert(/object-fit:\s*contain/.test(shellCss), '图标用 contain 完整显示，不裁切缺角');
+    assert(/class="boot-aura"/.test(shellHtml) && /class="boot-glow"/.test(shellHtml),
+      'boot 要有柔和光晕层（极简苹果风）');
+    assert(/@keyframes bootBreathe/.test(shellCss), '图标要有缓慢呼吸动效');
+    assert(/prefers-reduced-motion/.test(shellCss), '要尊重系统减少动态效果偏好');
+    assert(/FALLBACK/.test(shellJs) && /logo-128/.test(shellJs), '图标加载失败要有品牌图兜底');
+  });
+
+  await test('启动提速：权限授过就不再重复授（省 20s+）', () => {
+    const root = path.join(__dirname, '..');
+    const adbJs = fs.readFileSync(path.join(root, 'src', 'core', 'adb.js'), 'utf8');
+    const fn = adbJs.slice(adbJs.indexOf('async grantRuntimePermissions('), adbJs.indexOf('async grantRuntimePermissions(') + 2600);
+    // 命中缓存要直接返回，连 dumpsys package 都不跑
+    assert(/rec\.permGranted === true/.test(fn), '已授权限要命中缓存');
+    assert(/store\.upsertApp\(\{ package: pkg, permGranted: true \}\)/.test(fn), '授完要写标记');
+    const clear = adbJs.slice(adbJs.indexOf('async clearData('), adbJs.indexOf('async clearData(') + 400);
+    assert(/permGranted: false/.test(clear), 'pm clear 后要作废缓存');
+    const inst = fs.readFileSync(path.join(root, 'src', 'core', 'installer.js'), 'utf8');
+    assert(/permGranted: false/.test(inst), '重装后要作废缓存');
+  });
+
+  await test('卡顿：AMD host 后端关 Vulkan 后重试硬件加速', () => {
+    const root = path.join(__dirname, '..');
+    const emuJs = fs.readFileSync(path.join(root, 'src', 'core', 'emulator.js'), 'utf8');
+    assert(/-feature', '-Vulkan/.test(emuJs), 'host 后端要能关掉 Vulkan');
+    assert(/badGpuVulkanTried/.test(emuJs), '每个 emulator 版本要重试一次 host');
+    // 只在 host + AMD + Windows 生效，别把软件后端也带进不确定性
+    assert(/gpu === 'host' && process\.platform === 'win32' && doctor\.detectGpuVendor\(\) === 'amd'/.test(emuJs),
+      '仅 host + AMD 关闭 Vulkan');
+  });
+
+  await test('升级残留：运行时目录指向别的安装包时改用随包内置', () => {
+    const root = path.join(__dirname, '..');
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    assert(/looksForeignBundle/.test(mainJs), '要识别「另一个包的 resources/runtime」');
+    assert(/resources\[\\\\\/\]runtime\$/.test(mainJs), '按 resources/runtime 结尾判定');
+  });
+
+  await test('双实例交替：旧实例退出不能杀掉新实例刚接管的模拟器', () => {
+    const root = path.join(__dirname, '..');
+    const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    // 用户「点了没反应再点一次」时，第二次启动会接管模拟器；旧实例的收尾如果
+    // 照样 dispose()，新实例立刻拿到 device not found —— 应用彻底打不开。
+    assert(/owner\.pid/.test(mainJs), '启动时要记下自己是不是运行时的主人');
+    assert(/const releaseRuntime = /.test(mainJs), '要有「运行时归属」判定');
+    const fn = mainJs.slice(mainJs.indexOf('const releaseRuntime'), mainJs.indexOf('const releaseRuntime') + 800);
+    assert(/owner === process\.pid/.test(fn), 'pid 不是自己时不能停运行时');
+    const hits = (mainJs.match(/runtime\?\.dispose\(\)/g) || []).length;
+    assert(hits === 1, `运行时只应在 releaseRuntime 里停一次，实际 ${hits} 处`);
+  });
+
+  await test('窗口代理：从目录联接启动时也要认得出模拟器窗口', () => {
+    const root = path.join(__dirname, '..');
+    const agentJs = fs.readFileSync(path.join(root, 'src', 'core', 'agent.js'), 'utf8');
+    // 代理按进程 exe 路径前缀判断归属，Windows 给的是解析 junction 后的真实路径；
+    // 不解析就会 emu:0 → 原生窗口接管失败 → 退回带旋转按钮的嵌入壳。
+    assert(/realpathSync\.native/.test(agentJs), 'scope 目录要先解析成真实路径');
+    const scope = agentJs.slice(agentJs.indexOf('async scope('), agentJs.indexOf('async scope(') + 1200);
+    assert(/list\.push\(d\)/.test(scope), '原路径也要保留，兼容少数环境');
+  });
+
+  await test('ARM-only 安装：报错本身就是重试理由，不能只看镜像文件在不在', () => {
+    const root = path.join(__dirname, '..');
+    const inst = fs.readFileSync(path.join(root, 'src', 'core', 'installer.js'), 'utf8');
+    // 曾经用 !playImageInfo().ok 当重试开关：镜像文件在磁盘上、但复用了没开翻译层的
+    // 旧模拟器时，重试被跳过却照样弹「正在重试」，用户看到红色「安装失败 + 正在重试」。
+    const retry = inst.slice(inst.indexOf('if (e.code === \'NO_MATCHING_ABIS\')'), inst.indexOf('if (e.code === \'NO_MATCHING_ABIS\')') + 260);
+    assert(!/NO_MATCHING_ABIS.*playImageInfo/.test(retry), 'ABI 不匹配重试不能再被 playImageInfo 卡住');
+    assert(/abiRetried = true/.test(inst), '二次仍失败要标记，文案才不会谎称正在重试');
+    const sw = inst.slice(inst.indexOf('async switchToCompat'), inst.indexOf('async install('));
+    assert(/invalidateSnapshot\(\)/.test(sw), '切兼容镜像必须作废旧快照，否则翻译层不生效');
+    assert(/runningHasArm/.test(inst) && /ro\.product\.cpu\.abilist/.test(inst), '装 ARM 应用前要看当前运行时的真实翻译能力');
+    const ui = fs.readFileSync(path.join(root, 'src', 'ui', 'app.js'), 'utf8');
+    const f = ui.slice(ui.indexOf('function friendlyInstallErrorText'), ui.indexOf('function friendlyInstallErrorText') + 900);
+    assert(!/NO_MATCHING_ABIS/i.test(f) || /正在|已切换到/.test(f.slice(f.indexOf('NO_MATCHING_ABIS'), f.indexOf('NO_MATCHING_ABIS') + 320)), '失败横幅文案要说清状态，不能只说「正在重试」');
+  });
+
+  console.log('\n[多语言 / 自定义镜像 / 内存优化]');
+  await test('多语言：8 语种词典齐全，UI 语言选择卡与下拉都覆盖', () => {
+    const root = path.join(__dirname, '..');
+    const i18n = require('../src/core/i18n');
+    const langs = ['en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko'];
+    for (const l of langs) {
+      const f = path.join(root, 'src', 'i18n', l + '.json');
+      assert(fs.existsSync(f), '缺 ' + l + ' 词典');
+      const dict = JSON.parse(fs.readFileSync(f, 'utf8'));
+      assert(Object.keys(dict).length >= 30, l + ' 词条太少');
+    }
+    const codes = i18n.LANGUAGES.map((x) => x.code);
+    assert(['auto','zh','en','ru','vi','es','pt','ja','ko'].every((c) => codes.includes(c)), '语言清单不全');
+    const html = fs.readFileSync(path.join(root, 'src', 'ui', 'index.html'), 'utf8');
+    assert(/id="langMask"/.test(html), '首次语言选择卡缺失');
+    assert(/id="langGrid"/.test(html), '语言选项网格缺失');
+    const app = fs.readFileSync(path.join(root, 'src', 'ui', 'app.js'), 'utf8');
+    assert(/maybeShowLanguagePicker/.test(app) && /uiLanguageSelected/.test(app), '首次语言选择引导逻辑缺失');
+  });
+
+  await test('首次语言选择：全新安装需引导，老用户不打扰，选完不再弹', () => {
+    const fs2 = require('fs');
+    const os2 = require('os');
+    const tmp = fs2.mkdtempSync(path.join(os2.tmpdir(), 'lang-first-'));
+    const oldAppData = process.env.APPDATA;
+    process.env.APPDATA = path.join(tmp, 'appdata');
+    const storePath = require.resolve('../src/core/store');
+    delete require.cache[storePath];
+    try {
+      const store = require('../src/core/store');
+      // 全新安装：没有 settings.json → uiLanguageSelected=false，需要弹语言卡
+      const fresh = store.getSettings();
+      assert(fresh.uiLanguageSelected === false, '全新安装应标记「需选语言」');
+      assert(fresh.uiLanguage === 'auto', '全新安装语言应为 auto');
+      // 用户选完保存：置 true
+      store.saveSettings({ uiLanguage: 'ja', uiLanguageSelected: true });
+      delete require.cache[storePath];
+      const after = require('../src/core/store').getSettings();
+      assert(after.uiLanguageSelected === true, '选完应标记已处理，不再弹');
+      assert(after.uiLanguage === 'ja', '选中的语言应持久化');
+      // 模拟老用户：配置文件存在但没有 uiLanguageSelected / uiLanguage → 中文、不弹
+      const settingsFile = path.join(store.DATA_DIR, 'settings.json');
+      fs2.writeFileSync(settingsFile, JSON.stringify({ adbPath: 'x' }), 'utf8');
+      delete require.cache[storePath];
+      const legacy = require('../src/core/store').getSettings();
+      assert(legacy.uiLanguage === 'zh', '老用户应保持中文');
+      assert(legacy.uiLanguageSelected === true, '老用户不应被语言卡打扰');
+    } finally {
+      delete require.cache[storePath];
+      if (oldAppData === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldAppData;
+      fs2.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  await test('内存优化：窗口隐藏时暂停轮询，托盘菜单按指纹变化才重建', () => {
+    const root = path.join(__dirname, '..');
+    const app = fs.readFileSync(path.join(root, 'src', 'ui', 'app.js'), 'utf8');
+    assert(/document\.hidden/.test(app), '轮询应感知窗口可见性');
+    assert(/visibilitychange/.test(app), '应监听可见性变化以恢复轮询');
+    assert(/clearInterval\(t\)/.test(app), '隐藏时应清理定时器，而不是空转');
+    const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+    const tray = main.slice(main.indexOf('const refresh = () =>'), main.indexOf('const refresh = () =>') + 1200);
+    assert(/lastTrayFingerprint/.test(tray), '托盘应有状态指纹，避免每 5 秒无条件重建菜单');
+    assert(/fingerprint === lastTrayFingerprint/.test(tray), '指纹没变应跳过重建');
+  });
+
   console.log(results.join('\n'));
   console.log(`\n结果：${passed} 通过，${failed} 失败\n`);
+
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) { /* ignore */ }
   process.exit(failed ? 1 : 0);
 })();

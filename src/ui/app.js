@@ -111,7 +111,31 @@ function toast({ title, body = '', type = 'info', progress = null, sticky = fals
   return ctl;
 }
 
-/* ---------------- Renderizado ---------------- */
+/* ---------------- 内置手册 ---------------- */
+
+/** 打开内置手册；传故障信息时由主进程映射到对应章节 */
+function openManual(payload) {
+  if (!api || typeof api.openManual !== 'function') return Promise.resolve(null);
+  return api.openManual(payload || { topic: 'overview' }).catch(() => null);
+}
+
+/** 自动检测问题 → 对应教程。reason 只影响主进程的去重策略。 */
+function openManualForIssue(issue, reason = 'clicked') {
+  if (!issue) return openManual({ topic: 'overview', reason });
+  return openManual({
+    issue: issue.code,
+    title: issue.title,
+    detail: issue.detail,
+    reason,
+  });
+}
+
+/** 安装/运行原始报错 → 对应教程 */
+function openManualForError(message, reason = 'install-failed') {
+  return openManual({ error: message, reason });
+}
+
+/* ---------------- 渲染 ---------------- */
 
 function visibleApps() {
   const q = state.filter.trim().toLowerCase();
@@ -152,9 +176,9 @@ function renderGrid() {
           ? `<img src="${esc(a.iconUrl)}" alt="" draggable="false" />`
           : `<div class="fallback" style="background:${esc(a.accent || '#9aa6b2')}">${esc(initialOf(a.label))}</div>`}
       </div>
-      <div class="name">${esc(a.label)}</div>
-      <div class="meta">${a.running ? 'En ejecución' : `v${esc(a.versionName)}${a.lastLaunchAt ? ' · ' + relTime(a.lastLaunchAt) : ''}`}</div>
-      <div class="open-hint">${a.running ? 'Traer al frente' : 'Abrir'}</div>
+      <div class="name" data-i18n-skip>${esc(a.label)}</div>
+      <div class="meta">${a.running ? '运行中' : `v${esc(a.versionName)}${a.lastLaunchAt ? ' · ' + relTime(a.lastLaunchAt) : ''}`}</div>
+      <div class="open-hint">${a.running ? '切换到前台' : '打开'}</div>
     </div>
   `).join('') + `
     <div class="card card-add" id="cardAdd" role="button" tabindex="0" title="Arrastra un archivo APK o haz clic para seleccionar">
@@ -275,8 +299,7 @@ async function refreshStatus() {
 function showSetup(on) {
   if (!on) { $('setupGuide').hidden = true; return; }
   openSettings().then(() => {
-    const box = $('runtimeGroup');
-    if (box) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    focusGroup($('runtimeGroup'));
   }).catch(() => {});
 }
 
@@ -488,7 +511,13 @@ function friendlyInstallErrorText(msg) {
   if (/INSUFFICIENT_STORAGE|not enough space|空间不足|ENOSPC/i.test(s)) {
     return `${s}\nEspacio insuficiente en la partición de datos de Android: Configuración → Rendimiento y recursos → aumenta la partición y haz clic en «Expandir ahora».`;
   }
-  if (/NO_MATCHING_ABIS/i.test(s)) return `${s}\nEste paquete solo contiene bibliotecas ARM. Cambiando a imagen compatible automáticamente para reintentar.`;
+  // 只有真正失败才走到这里：切换镜像是「进行中」的进度提示（install:progress），
+  // 绝不能在红色失败横幅里再说「正在重试」——那会让用户以为还在处理，其实是真的失败了。
+  if (/NO_MATCHING_ABIS/i.test(s)) {
+    return /已切换到.*仍然安装失败|abiRetried/i.test(s)
+      ? `${s}\nARM 兼容镜像已启用仍装不上，请到「设置 → 诊断与修复」导出诊断报告反馈。`
+      : `${s}\n这个包只有 ARM 库。程序会自动切到兼容镜像重装一次，请留意后续提示。`;
+  }
   if (/INSTALL_FAILED_ALREADY_EXISTS|signatures do not match/i.test(s)) {
     return `${s}\nMismo paquete con diferente firma. Haz clic derecho en la tarjeta para «Desinstalar» antes de reinstalar.`;
   }
@@ -607,10 +636,11 @@ const MENU_ITEMS = [
   // 只在应用真的在运行时才出现（见 showMenu 里的过滤）。
   // 以前完全没有这一项，独立窗口模式下又没有可点的关闭按钮，
   // 应用一起来就关不掉，只能退到托盘退出整个 ApkStart。
-  { key: 'stop', label: 'Cerrar aplicación', onlyRunning: true },
-  { key: 'shortcut', label: 'Crear acceso directo en el escritorio' },
-  { key: 'pin', label: 'Fijar arriba' },
-  { key: 'keymap', label: 'Mapeo de teclas…' },
+  { key: 'stop', label: '关闭应用', onlyRunning: true },
+  { key: 'shortcut', label: '创建桌面快捷方式' },
+  { key: 'orientation', label: '横屏 / 竖屏' },
+  { key: 'pin', label: '固定到顶部' },
+  { key: 'keymap', label: '按键映射…' },
   { divider: true },
   { key: 'reveal', label: 'Mostrar archivo APK' },
   { key: 'clear', label: 'Borrar datos de la aplicación' },
@@ -625,7 +655,11 @@ function showMenu(x, y, pkg) {
   const items = MENU_ITEMS.filter((it) => !it.onlyRunning || (app && app.running));
   menu.innerHTML = items.map((it) => {
     if (it.divider) return '<div class="divider"></div>';
-    const label = it.key === 'pin' ? (app && app.pinned ? 'Desfijar' : 'Fijar arriba') : it.label;
+    const label = it.key === 'pin' ? (app && app.pinned ? '取消固定' : '固定到顶部')
+      : (it.key === 'orientation'
+        ? (app && app.orientationOverride === 'landscape' ? '竖屏启动（当前横屏）'
+          : (app && app.orientationOverride === 'portrait' ? '横屏启动（当前竖屏）' : '设为横屏启动'))
+        : it.label);
     return `<div class="item ${it.danger ? 'danger' : ''}" data-key="${it.key}" data-act="${it.key}">
       <span>${esc(label)}</span>${it.kbd ? `<span class="k">${it.kbd}</span>` : ''}
     </div>`;
@@ -663,6 +697,24 @@ async function handleMenu(act) {
       return refreshApps();
     }
     case 'shortcut': return createShortcut(pkg);
+    case 'orientation': {
+      // 三态循环：跟随应用 → 横屏 → 竖屏 → 跟随应用
+      // 这样红果这类被清单判成竖屏的应用，用户点一下就能强制横屏并记住。
+      const cur = app.orientationOverride;
+      const next = cur === 'landscape' ? 'portrait' : (cur === 'portrait' ? null : 'landscape');
+      try {
+        const r = await api.setAppOrientation(pkg, next);
+        const txt = next === 'landscape' ? '横屏启动' : (next === 'portrait' ? '竖屏启动' : '跟随应用');
+        toast({ title: `已设为${txt}`, body: '下次打开该应用时生效，无需重启整个环境。', type: 'ok' });
+        if (r && typeof r.landscape === 'boolean' && state.apps) {
+          const rec = state.apps.find((a) => a.package === pkg);
+          if (rec) rec.orientationOverride = next;
+        }
+      } catch (e) {
+        toast({ title: '设置方向失败', body: e.message, type: 'error' });
+      }
+      return refreshApps();
+    }
     case 'pin': return api.pin(pkg, !app.pinned).then(refreshApps);
     case 'keymap': return showKeymapPicker(pkg, app.label);
     case 'reveal': return api.revealApk(pkg);
@@ -997,8 +1049,10 @@ async function refreshDrivers() {
 function fillSettings(s) {
   syncBackendFields();
   refreshDrivers().catch(() => {});
+  if ($('setUiLanguage')) $('setUiLanguage').value = s.uiLanguage || 'auto';
   $('setAdbPath').value = s.adbPath || '';
   $('setSystemImage').value = s.runtime.isoPath || '';
+  if ($('setCustomSysImgDir')) $('setCustomSysImgDir').value = (s.runtime && s.runtime.customSysImgDir) || '';
   $('setMemory').value = s.engine.memoryMB;
   $('setCores').value = s.engine.cores;
   $('setIdle').value = s.engine.idleShutdownMinutes;
@@ -1008,6 +1062,7 @@ function fillSettings(s) {
   if ($('setMirrorPrefix')) $('setMirrorPrefix').value = (s.runtime && s.runtime.mirrorPrefix) || '';
   if ($('setConnections')) $('setConnections').value = Number((s.runtime && s.runtime.downloadConnections) || 8);
   $('setAudio').checked = s.engine.audio !== false;
+  if ($('setMicrophone')) $('setMicrophone').checked = s.engine.microphone !== false;
   $('setLiteMode').checked = s.engine.liteMode !== false;
   $('setPrewarm').checked = s.engine.prewarm !== false;
   $('setPriorityMode').value = ['performance', 'game'].includes(s.engine.priorityMode)
@@ -1018,6 +1073,11 @@ function fillSettings(s) {
     ? s.engine.mouseWheelMode : 'smooth';
   $('setMouseSideButtons').checked = !!s.engine.mouseSideButtons;
   if ($('setKeymapEnabled')) $('setKeymapEnabled').checked = s.engine.keymapEnabled !== false;
+  // 实验室：原生多窗口多开（实验性）
+  if ($('setMultiWindow')) $('setMultiWindow').checked = !!s.engine.multiWindow;
+  if ($('setKeepBackground')) $('setKeepBackground').value = String(
+    Number(s.engine.keepBackground) >= 0 ? Number(s.engine.keepBackground) : 1,
+  );
   $('setCompat').checked = !!(s.runtime && s.runtime.compatImage);
   $('setAutoShortcut').checked = !!s.createShortcutOnInstall;
   $('setStartMenuShortcut').checked = s.createStartMenuShortcut !== false;
@@ -1028,6 +1088,7 @@ function fillSettings(s) {
   $('setAutoStart').checked = s.autoStart !== false;
   const eng = s.engine || {};
   if ($('setResourceMode')) $('setResourceMode').value = eng.resourceMode || 'balanced';
+  if ($('setGpuPreference')) $('setGpuPreference').value = eng.gpuPreference || 'auto';
   if ($('setRenderSize')) $('setRenderSize').value = eng.renderSize || 'auto';
   if ($('setDataGB')) $('setDataGB').value = String(Number(eng.dataPartitionGB || 0));
   if ($('setFastDns')) $('setFastDns').checked = eng.fastDns !== false;
@@ -1038,9 +1099,11 @@ function fillSettings(s) {
   if ($('setAutoFullscreen')) $('setAutoFullscreen').value = d.autoFullscreenOnLaunch === true ? 'on' : 'off';
   if ($('setLandscape')) $('setLandscape').value = d.landscape === true ? 'landscape' : 'portrait';
   if ($('setOrientationMode')) $('setOrientationMode').value = d.orientationMode || 'auto';
+  if ($('setAutoRotate')) $('setAutoRotate').value = d.autoRotate === false ? 'off' : 'on';
   if ($('setTabletMode')) $('setTabletMode').value = d.tabletMode === false ? 'off' : 'on';
   $('setPortrait').value = d.portrait || '900x1600';
-  if ($('setWindowEmbed')) $('setWindowEmbed').value = d.windowEmbed === false ? 'detached' : 'embed';
+  // 0.6.0 起默认原生窗口：只有显式 true 才是嵌入模式（旧配置里 undefined 视为原生）
+  if ($('setWindowEmbed')) $('setWindowEmbed').value = d.windowEmbed === true ? 'embed' : 'detached';
   $('portraitField').hidden = $('setDisplayMode').value === 'fullscreen';
 }
 
@@ -1064,9 +1127,313 @@ async function refreshDataInfo() {
     + ' Si un juego avisa que «falta espacio de almacenamiento», aumenta el tamaño aquí y haz clic en «Expandir ahora».';
 }
 
+/* ---------------- 设置页：分类导航 + 搜索 ---------------- */
+
+/**
+ * 设置项越来越多，一条长滚动找起来很费劲（用户 0.6.0 的原话：
+ * 「设置内做好分类功能」）。这里把设置按用途分成 8 类，左侧一列导航。
+ *
+ * 分类表必须与 index.html 里每个分组的 data-cat 一致 ——
+ * test/settings-categories-test.js 会校验这一致性。
+ */
+const SETTINGS_CATS = [
+  { id: 'basic', name: '常用与安装' },
+  { id: 'display', name: '显示与窗口' },
+  { id: 'input', name: '操作与输入' },
+  { id: 'perf', name: '性能与资源' },
+  { id: 'net', name: '网络与下载' },
+  { id: 'diag', name: '诊断与修复' },
+  { id: 'files', name: '集成与文件' },
+  { id: 'about', name: '更新与关于' },
+  { id: 'lab', name: '实验室' },
+];
+
+const settingsCatState = { cat: 'basic', query: '' };
+
+/** 设置里所有带分类标记的分组（.group 和 details.advanced-group 都算） */
+function settingsGroups() {
+  return Array.from(document.querySelectorAll('#settingsBody [data-cat]'));
+}
+
+/** 分组内是否命中搜索词：标题、字段名、说明文字都算 */
+function groupMatches(group, q) {
+  if (!q) return true;
+  const text = (group.textContent || '').toLowerCase();
+  if (text.includes(q)) return true;
+  const title = group.querySelector('.group-title');
+  return !!title && title.textContent.toLowerCase().includes(q);
+}
+
+/** 切到某个分类 */
+function switchSettingsCat(cat, { keepQuery = false } = {}) {
+  const target = SETTINGS_CATS.some((c) => c.id === cat) ? cat : 'basic';
+  settingsCatState.cat = target;
+  if (!keepQuery) settingsCatState.query = '';
+  try { localStorage.setItem('apkstart.settings.cat', target); } catch (_) { /* ignore */ }
+  const search = $('setSearch');
+  if (search && !keepQuery) search.value = '';
+  const clear = $('btnClearSearch');
+  if (clear) clear.hidden = !settingsCatState.query;
+  document.querySelectorAll('#setNav .set-nav-item').forEach((b) => {
+    b.classList.toggle('on', b.dataset.cat === target);
+  });
+  applySettingsFilter();
+}
+
+/**
+ * 应用可见性：搜索时跨分类展示命中的分组（否则搜到的东西藏在别的分类里，
+ * 用户会以为「搜了没反应」）；没搜索时只显示当前分类。
+ */
+function applySettingsFilter() {
+  const q = settingsCatState.query.trim().toLowerCase();
+  const groups = settingsGroups();
+  const hitPerCat = {};
+  for (const g of groups) {
+    const hit = groupMatches(g, q);
+    const inCat = g.dataset.cat === settingsCatState.cat;
+    g.hidden = q ? !hit : !inCat;
+    if (hit) hitPerCat[g.dataset.cat] = (hitPerCat[g.dataset.cat] || 0) + 1;
+  }
+  // 分类按钮：搜索时标出哪些分类有命中项
+  document.querySelectorAll('#setNav .set-nav-item').forEach((b) => {
+    const n = hitPerCat[b.dataset.cat] || 0;
+    b.classList.toggle('dim', !!q && n === 0);
+    b.title = q ? `${n} 项命中` : '';
+  });
+  // 最后一个可见分组不画分隔线（分组被隐藏后 :last-child 会选错对象）
+  const visible = groups.filter((g) => !g.hidden);
+  visible.forEach((g) => g.classList.remove('last-visible'));
+  if (visible.length) visible[visible.length - 1].classList.add('last-visible');
+  updateCatBadges();
+}
+
+/** 定位到某个分组：先切到它所属的分类，再滚动过去 */
+function focusGroup(el) {
+  if (!el) return;
+  const cat = el.dataset && el.dataset.cat;
+  if (cat) switchSettingsCat(cat);
+  const body = $('settingsBody');
+  if (body) body.scrollTop = 0;
+  if (typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+}
+
+function bindSettingsCategory() {
+  const nav = $('setNav');
+  if (nav) {
+    nav.addEventListener('click', (e) => {
+      const btn = e.target.closest('.set-nav-item');
+      if (!btn) return;
+      switchSettingsCat(btn.dataset.cat);
+      const body = $('settingsBody');
+      if (body) body.scrollTop = 0;
+    });
+  }
+
+  const search = $('setSearch');
+  const clear = $('btnClearSearch');
+  if (search) {
+    search.addEventListener('input', () => {
+      settingsCatState.query = search.value || '';
+      if (clear) clear.hidden = !settingsCatState.query;
+      applySettingsFilter();
+    });
+    // 回车：跳到第一个命中的分组
+    search.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const hit = settingsGroups().find((g) => !g.hidden);
+      if (hit) focusGroup(hit);
+    });
+  }
+  if (clear) {
+    clear.addEventListener('click', () => {
+      settingsCatState.query = '';
+      if (search) search.value = '';
+      clear.hidden = true;
+      applySettingsFilter();
+    });
+  }
+
+  // 记住上次停留的分类
+  try {
+    const last = localStorage.getItem('apkstart.settings.cat');
+    if (last && SETTINGS_CATS.some((c) => c.id === last)) settingsCatState.cat = last;
+  } catch (_) { /* ignore */ }
+  switchSettingsCat(settingsCatState.cat);
+}
+
+/* ---------------- 自动检测（自动 debug）---------------- */
+
+/** 自动检测的问题分类名（与 src/core/autodebug.js 的 CATEGORIES 对应） */
+const DEBUG_CATS = [
+  { id: 'runtime', name: '运行时' },
+  { id: 'device', name: '设备连接' },
+  { id: 'storage', name: '存储' },
+  { id: 'settings', name: '设置' },
+  { id: 'network', name: '网络' },
+  { id: 'logs', name: '日志' },
+];
+
+let autodebugLast = null;
+
+function renderAutodebug(res) {
+  const list = $('autodebugList');
+  const txt = $('autodebugStateText');
+  if (!list) return;
+  autodebugLast = res || null;
+  const issues = (res && res.issues) || [];
+  const at = res && res.at;
+
+  if (txt) {
+    if (res && res.running) txt.textContent = '正在检测…';
+    else if (!at) txt.textContent = '尚未检测';
+    else if (!issues.length) txt.textContent = `上次检测 ${relTime(at)} · 一切正常`;
+    else txt.textContent = `上次检测 ${relTime(at)} · ${issues.length} 项待处理`;
+  }
+
+  if (!issues.length) {
+    list.innerHTML = `<div class="dbg-ok">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+      <span>没有发现影响使用的问题。运行时、adb 授权、磁盘、数据分区、快照与设置冲突都检查过了。</span>
+    </div>`;
+    updateCatBadges();
+    return;
+  }
+
+  const byCat = new Map();
+  for (const it of issues) {
+    const key = it.category || 'runtime';
+    if (!byCat.has(key)) byCat.set(key, []);
+    byCat.get(key).push(it);
+  }
+  const order = DEBUG_CATS.map((c) => c.id);
+  const keys = Array.from(byCat.keys()).sort((a, b) => {
+    const ia = order.indexOf(a); const ib = order.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+
+  list.innerHTML = keys.map((key) => {
+    const name = (DEBUG_CATS.find((c) => c.id === key) || {}).name || key;
+    const items = byCat.get(key);
+    return `<div class="dbg-group">
+      <div class="dbg-group-title">${esc(name)}<span class="dbg-count">${items.length}</span></div>
+      ${items.map((it) => `
+        <div class="dbg-item ${esc(it.severity || 'info')}">
+          <span class="dbg-sev"></span>
+          <div class="dbg-body">
+            <div class="dbg-name">${esc(it.title || '')}</div>
+            <div class="dbg-hint">${esc(it.hint || '')}</div>
+            ${it.detail ? `<div class="dbg-detail">${esc(it.detail)}</div>` : ''}
+          </div>
+          ${it.fix ? `<button class="dbg-fix" data-code="${esc(it.code)}">处理</button>` : ''}
+          <button class="dbg-help" data-code="${esc(it.code)}" title="打开内置教程">教程</button>
+        </div>`).join('')}
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.dbg-fix').forEach((b) => {
+    b.addEventListener('click', () => {
+      const issue = issues.find((x) => x.code === b.dataset.code);
+      if (issue) fixIssue(issue);
+    });
+  });
+  list.querySelectorAll('.dbg-help').forEach((b) => {
+    b.addEventListener('click', () => {
+      const issue = issues.find((x) => x.code === b.dataset.code);
+      if (issue) openManualForIssue(issue, 'clicked');
+    });
+  });
+
+  updateCatBadges();
+}
+
+/** 分类按钮上的问题角标：只在有问题的分类上显示数字 */
+function updateCatBadges() {
+  const issues = (autodebugLast && autodebugLast.issues) || [];
+  document.querySelectorAll('#setNav .set-nav-badge').forEach((el) => {
+    const cat = el.dataset.badge;
+    // 自动检测的问题不一定都归属某个设置分类，只有设置类问题才在「诊断与修复」上打标
+    const n = cat === 'diag' ? issues.filter((i) => i.severity === 'error').length : 0;
+    el.hidden = n === 0;
+    el.textContent = n ? String(n) : '';
+    el.classList.toggle('warn', false);
+  });
+}
+
+function bindAutodebug() {
+  const btn = $('btnAutodebugRun');
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = '检测中…';
+      try {
+        const r = await api.autodebugRun().catch(() => null);
+        if (r) renderAutodebug(r);
+        else toast({ title: '检测失败', body: '采集状态时出错，稍后再试一次', type: 'error' });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    });
+  }
+
+  const report = $('btnAutodebugReport');
+  if (report) {
+    report.addEventListener('click', async () => {
+      const r = await api.doctorReport().catch(() => null);
+      if (r && r.ok !== false) toast({ title: '诊断报告已导出', body: '把报告发给作者可以最快定位问题', type: 'ok' });
+      else toast({ title: '导出失败', body: (r && r.error) || '请重试', type: 'error' });
+    });
+  }
+
+  const auto = $('setAutodebugAuto');
+  if (auto) {
+    auto.addEventListener('change', async () => {
+      const r = await api.autodebugConfig({ auto: auto.checked }).catch(() => null);
+      if (r) fillAutodebugSettings(r);
+      toast({
+        title: auto.checked ? '已开启自动检测' : '已关闭自动检测',
+        body: auto.checked ? '后台会定时检查，发现新问题才提醒' : '随时可以点「立即检测」手动跑一次',
+        type: 'info',
+      });
+    });
+  }
+
+  const interval = $('setAutodebugInterval');
+  if (interval) {
+    interval.addEventListener('change', async () => {
+      const r = await api.autodebugConfig({ intervalMin: Number(interval.value) }).catch(() => null);
+      if (r) fillAutodebugSettings(r);
+      toast({ title: '检测间隔已更新', body: `每 ${r ? r.intervalMin : interval.value} 分钟检测一次`, type: 'ok' });
+    });
+  }
+
+  const notify = $('setAutodebugNotify');
+  if (notify) {
+    notify.addEventListener('change', async () => {
+      const r = await api.autodebugConfig({ notify: notify.checked }).catch(() => null);
+      if (r) fillAutodebugSettings(r);
+    });
+  }
+}
+
+function fillAutodebugSettings(cfg) {
+  if (!cfg) return;
+  const auto = $('setAutodebugAuto');
+  if (auto) auto.checked = cfg.auto !== false;
+  const interval = $('setAutodebugInterval');
+  if (interval) interval.value = String(cfg.intervalMin || 10);
+  const notify = $('setAutodebugNotify');
+  if (notify) notify.checked = cfg.notify !== false;
+}
+
 async function openSettings() {
   state.settings = await api.getSettings();
   fillSettings(state.settings);
+  fillAutodebugSettings((state.settings && state.settings.debug) || {});
   const info = await api.info();
   $('setRuntimeDir').value = info.runtimeDir || info.dataDir;
   if ($('setAvdDir')) {
@@ -1084,7 +1451,19 @@ async function openSettings() {
 
   api.doctorProfile().then((r) => {
     if (r && r.text) $('autoProfileText').textContent = r.text;
-  }).catch(() => { $('autoProfileText').textContent = 'Modo automático'; });
+  }).catch(() => { $('autoProfileText').textContent = '自动模式'; });
+  // 显卡偏好：显示 Windows 是否真的应用了（支持但没生效时提示重启安卓）
+  if ($('gpuPrefNote') && api.gpuStatus) {
+    api.gpuStatus().then((g) => {
+      if (!g || !g.supported) { $('gpuPrefNote').textContent = '（当前系统不支持此设置）'; return; }
+      const applied = g.applied || 'auto';
+      const want = g.mode || 'auto';
+      const label = { auto: '系统默认', discrete: '独显', integrated: '核显' };
+      $('gpuPrefNote').textContent = applied === want || want === 'auto'
+        ? `（已生效：${label[applied] || applied}）`
+        : `（已选 ${label[want] || want}，下次启动安卓后生效）`;
+    }).catch(() => {});
+  }
   api.runtimeUsage().then((u) => {
     $('usageText').textContent = u
       ? `Total: ${u.totalText}${u.reclaimable ? ` · Recuperable: ${u.reclaimableText} (${u.count} elementos)` : ' · Estado óptimo'}`
@@ -1094,6 +1473,9 @@ async function openSettings() {
   $('settingsMask').classList.add('on');
   refreshAndroid();
   refreshDataInfo();
+  applySettingsFilter();
+  // 先把上一次的检测结果铺上（别让面板空着等），再后台刷新一份
+  api.autodebugState().then((r) => { if (r) renderAutodebug(r); }).catch(() => {});
 }
 
 function closeSettings() {
@@ -1236,6 +1618,18 @@ function bindSettings() {
     state.settings = await api.setSettings(patch);
   };
 
+  if ($('setUiLanguage')) {
+    $('setUiLanguage').addEventListener('change', async (e) => {
+      state.settings = await api.setSettings({ uiLanguage: e.target.value });
+      // 主进程会把新语言广播给所有窗口，i18n-dom.js 就地重译；不重载，设置页状态不丢
+      toast({
+        title: '界面语言已切换',
+        body: '已立即生效；安卓系统语言不受影响',
+        type: 'ok',
+      });
+    });
+  }
+
   if ($('btnPreflight')) $('btnPreflight').addEventListener('click', () => runPreflight());
   if ($('btnPreflightApply')) {
     $('btnPreflightApply').addEventListener('click', async () => {
@@ -1290,6 +1684,22 @@ function bindSettings() {
 
   $('setAdbPath').addEventListener('change', (e) => save({ adbPath: e.target.value.trim() }));
   $('setSystemImage').addEventListener('change', (e) => save({ runtime: { isoPath: e.target.value.trim() } }));
+  if ($('setCustomSysImgDir')) {
+    $('setCustomSysImgDir').addEventListener('change', (e) => save({ runtime: { customSysImgDir: e.target.value.trim() } }));
+  }
+  if ($('btnPickSysImgDir')) {
+    $('btnPickSysImgDir').addEventListener('click', async () => {
+      const r = await api.pickSysImgDir();
+      if (!r || r.canceled) return;
+      if (!r.ok) {
+        toast({ title: '镜像目录无效', body: r.note || r.error || '请选择一个含 system.img 与 kernel-ranchu 的目录', type: 'error' });
+        return;
+      }
+      $('setCustomSysImgDir').value = r.dir;
+      save({ runtime: { customSysImgDir: r.dir } });
+      toast({ title: '自定义镜像已设置', body: '下次启动安卓运行时将使用这个镜像，不再联网下载', type: 'ok' });
+    });
+  }
   // 内存 / 核心：填了具体值就关掉「自动」，填 0 又回到自动。
   // 旧代码只写 memoryMB，而 overridesFromSettings 只在 autoMemory=false 时才认它，
   // 于是「手动填了内存」一直被忽略 —— 这是设置页最容易被当成“没用”的一项。
@@ -1307,6 +1717,12 @@ function bindSettings() {
       state.settings = await api.setSettings({ engine: { resourceMode: e.target.value } });
       fillSettings(state.settings);
       toast({ title: 'Perfil de recursos cambiado', body: 'Surtirá efecto la próxima vez que abras una aplicación', type: 'ok' });
+    });
+  }
+  if ($('setGpuPreference')) {
+    $('setGpuPreference').addEventListener('change', (e) => {
+      save({ engine: { gpuPreference: e.target.value } });
+      toast({ title: '显卡偏好已保存', body: '下一次启动安卓时生效', type: 'ok' });
     });
   }
   if ($('setRenderSize')) {
@@ -1411,6 +1827,9 @@ function bindSettings() {
     });
   }
   $('setAudio').addEventListener('change', (e) => save({ engine: { audio: e.target.checked } }));
+  if ($('setMicrophone')) {
+    $('setMicrophone').addEventListener('change', (e) => save({ engine: { microphone: e.target.checked } }));
+  }
   $('setLiteMode').addEventListener('change', (e) => save({ engine: { liteMode: e.target.checked } }));
   $('setPrewarm').addEventListener('change', (e) => save({ engine: { prewarm: e.target.checked } }));
   $('setPriorityMode').addEventListener('change', (e) => save({ engine: { priorityMode: e.target.value } }));
@@ -1426,6 +1845,22 @@ function bindSettings() {
     $('setKeymapEnabled').addEventListener('change', async (e) => {
       await api.keymap.setEnabled(e.target.checked);
       toast({ title: e.target.checked ? 'Mapeo de teclado activado' : 'Mapeo de teclado desactivado', type: 'ok' });
+    });
+  }
+  // 实验室：多开开关与后台保留数。改完提示下次打开应用生效（切换应用路径才读它）。
+  if ($('setMultiWindow')) {
+    $('setMultiWindow').addEventListener('change', (e) => {
+      save({ engine: { multiWindow: e.target.checked } });
+      toast({
+        title: e.target.checked ? '多窗口多开已开启（实验性）' : '已回到单应用模式',
+        body: e.target.checked ? '下次打开应用生效：多个应用可并存、各自独立原生窗口。' : '',
+        type: 'ok',
+      });
+    });
+  }
+  if ($('setKeepBackground')) {
+    $('setKeepBackground').addEventListener('change', (e) => {
+      save({ engine: { keepBackground: Number(e.target.value) } });
     });
   }
   $('setDeepTrim').addEventListener('change', async (e) => {
@@ -1476,6 +1911,17 @@ function bindSettings() {
       });
     });
   }
+  if ($('setAutoRotate')) {
+    $('setAutoRotate').addEventListener('change', async (e) => {
+      const on = e.target.value === 'on';
+      state.settings = await api.setSettings({ display: { autoRotate: on } });
+      toast({
+        title: on ? '已打开镜像自动旋转' : '已关闭镜像自动旋转',
+        body: '下次打开应用时写进安卓镜像。画面方向仍由屏幕方向策略决定，不受此开关影响。',
+        type: 'ok',
+      });
+    });
+  }
   if ($('setTabletMode')) {
     $('setTabletMode').addEventListener('change', async (e) => {
       const on = e.target.value === 'on';
@@ -1504,10 +1950,15 @@ function bindSettings() {
   });
   $('setWindowEmbed').addEventListener('change', async (e) => {
     const embed = e.target.value === 'embed';
-    state.settings = await api.setSettings({ display: { windowEmbed: embed } });
+    // windowEmbedChosen 标记「用户自己选过」：之后升级不会再被默认值迁移覆盖。
+    state.settings = await api.setSettings({
+      display: { windowEmbed: embed, windowEmbedChosen: true },
+    });
     toast({
-      title: embed ? 'Modo integrado activado' : 'Modo de ventana independiente activado',
-      body: 'Surtirá efecto la próxima vez que abras una app. En modo independiente, Android se ejecuta en su propia ventana.',
+      title: embed ? '已切回嵌入模式' : '已切到原生窗口',
+      body: embed
+        ? '下次打开应用时生效。嵌入模式观感统一、标题栏带旋转按钮，但缩放/旋转时更容易掉帧或出现黑边。'
+        : '下次打开应用时生效。原生窗口由模拟器自己渲染与排布，帧率和缩放更稳，横屏可用托盘菜单或 Ctrl+Alt+R。',
       type: 'ok',
     });
   });
@@ -1875,6 +2326,9 @@ function bindEvents() {
   });
 
   $('btnSettings').addEventListener('click', openSettings);
+  // 0.6.2：内置手册从标题栏和「关于」页都能直接打开
+  $('btnManual')?.addEventListener('click', () => openManual({ topic: 'overview', reason: 'toolbar' }));
+  $('btnOpenManual')?.addEventListener('click', () => openManual({ topic: 'overview', reason: 'about' }));
   // 状态标签也当入口：点「需要部署 / 引导中 / Android 14」直接进设置的运行时面板
   $('engineTag').addEventListener('click', () => showSetup(true));
   $('btnCloseSettings').addEventListener('click', closeSettings);
@@ -1899,8 +2353,8 @@ function bindEvents() {
   $('envChip').addEventListener('click', () => {
     openSettings().then(() => {
       const box = $('envCheck');
-      if (box && !box.hidden) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      else $('runtimeGroup').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (box && !box.hidden) focusGroup(box);
+      else focusGroup($('runtimeGroup'));
     }).catch(() => {});
   });
 
@@ -2038,11 +2492,14 @@ function bindEvents() {
     // 报错了就别再让「正在安装…」那条一直转圈（可能来自双击 APK 的另一条链路）
     if (installToast) { try { installToast.dismiss(); } catch (_) { /* ignore */ } installToast = null; }
     const name = p && p.file ? String(p.file).split(/[\\/]/).pop() : '';
+    const raw = (p && p.message) || '未知错误';
     toast({
-      title: name ? `Error al instalar: ${name}` : 'Error al instalar',
-      body: friendlyInstallErrorText((p && p.message) || 'Error desconocido'),
+      title: name ? `安装失败：${name}` : '安装失败',
+      body: friendlyInstallErrorText(raw),
       type: 'error',
     });
+    // 0.6.2：安装失败自动把对应章节推到用户面前（ARM / 签名 / 空间…）
+    openManualForError(raw, 'install-failed');
   });
   api.on('toast', (p) => toast({ title: p.message, type: p.type === 'error' ? 'error' : 'info' }));
   api.on('app:launched', () => setTimeout(refreshApps, 800));
@@ -2062,6 +2519,15 @@ function bindEvents() {
     if (wm && !wm.hidden) renderWelcomeTips();
   });
   api.on('update:progress', (p) => renderUpdateProgress(p));
+  // 自动检测：主进程定时跑完后把结果推过来，设置页开着就直接刷新面板
+  api.on('autodebug:state', (r) => {
+    if (r && r.running) {
+      const txt = $('autodebugStateText');
+      if (txt) txt.textContent = '正在检测…';
+      return;
+    }
+    renderAutodebug(r);
+  });
 }
 
 /* ---------------- Inicio ---------------- */
@@ -2069,18 +2535,93 @@ function bindEvents() {
 async function init() {
   bindEvents();
   bindSettings();
+  bindSettingsCategory();
+  bindAutodebug();
   bindUpdate();
   bindAndroid();
   bindWelcome();
+  bindLanguagePicker();
   state.settings = await api.getSettings();
   await refreshStatus();
   await refreshApps();
   refreshAndroid();
   selfCheck();
-  maybeShowWelcome();
-  setInterval(refreshStatus, 6000);
-  setInterval(refreshApps, 15000);
-  setInterval(selfCheck, 60000);
+  // 首次打开先选语言；选完这次不弹欢迎卡，下次再弹，避免两层遮罩叠加。
+  const needLang = await maybeShowLanguagePicker();
+  if (!needLang) maybeShowWelcome();
+  startPolling();
+}
+
+/**
+ * 后台轮询调度：主窗口隐藏/最小化到托盘时暂停周期性刷新，可见时恢复。
+ * 这些轮询每次都要跨进程取状态、重建列表 DOM；窗口看不见时纯属白烧 CPU/内存，
+ * 而且会阻止渲染进程进入空闲。恢复时立刻刷新一次，保证界面不会显示旧数据。
+ */
+let pollTimers = [];
+let pollingActive = false;
+function startPolling() {
+  if (pollingActive) return;
+  pollingActive = true;
+  const schedule = () => {
+    stopPollTimers();
+    if (document.hidden) return; // 窗口不可见：不排任何定时器
+    pollTimers = [
+      setInterval(refreshStatus, 6000),
+      setInterval(refreshApps, 15000),
+      setInterval(selfCheck, 60000),
+    ];
+  };
+  document.addEventListener('visibilitychange', () => {
+    schedule();
+    if (!document.hidden) {
+      // 回到前台：立即补齐一次，不让用户看到停机期间的旧状态
+      refreshStatus().catch(() => {});
+      refreshApps().catch(() => {});
+    }
+  });
+  schedule();
+}
+function stopPollTimers() {
+  for (const t of pollTimers) clearInterval(t);
+  pollTimers = [];
+}
+
+/* ---------------- 首次语言选择 ---------------- */
+
+let pendingLang = null;
+
+function bindLanguagePicker() {
+  const mask = $('langMask');
+  if (!mask) return;
+  const confirm = $('langConfirm');
+  const opts = Array.from(document.querySelectorAll('#langGrid .lang-opt'));
+  for (const opt of opts) {
+    opt.addEventListener('click', () => {
+      pendingLang = opt.dataset.lang;
+      for (const o of opts) o.classList.toggle('active', o === opt);
+      if (confirm) confirm.disabled = false;
+    });
+  }
+  const finish = async (lang) => {
+    // 保存语言并把 uiLanguageSelected 置 true，之后不再打扰；主进程会广播新语言就地重译。
+    state.settings = await api.setSettings({ uiLanguage: lang, uiLanguageSelected: true });
+    mask.hidden = true;
+  };
+  if (confirm) confirm.addEventListener('click', () => { if (pendingLang) finish(pendingLang); });
+  if ($('langAuto')) $('langAuto').addEventListener('click', () => finish('auto'));
+}
+
+/** 返回 true 表示本次显示了语言选择卡（调用方据此跳过欢迎卡）。 */
+async function maybeShowLanguagePicker() {
+  const mask = $('langMask');
+  if (!mask) return false;
+  // 冒烟截图不要弹，否则挡住主界面
+  try { if ((await api.startupInfo()).smoke) return false; } catch (_) { /* ignore */ }
+  if (state.settings && state.settings.uiLanguageSelected === false) {
+    mask.hidden = false;
+    return true;
+  }
+  return false;
 }
 
 /* ---------------- Tarjeta de bienvenida ---------------- */
@@ -2229,7 +2770,8 @@ function renderEnvCheck(r) {
             <div class="ec-name">${esc(i.title)}</div>
             <div class="ec-hint">${esc(i.hint || '')}</div>
           </div>
-          ${i.fix ? `<button class="ec-fix" data-code="${esc(i.code)}">Reparar</button>` : ''}
+          ${i.fix ? `<button class="ec-fix" data-code="${esc(i.code)}">修复</button>` : ''}
+          <button class="ec-help" data-code="${esc(i.code)}" title="打开内置教程">教程</button>
         </div>`).join('')}
     </div>`;
   const re = $('btnEnvRecheck');
@@ -2242,6 +2784,20 @@ function renderEnvCheck(r) {
       if (issue) fixIssue(issue);
     });
   });
+  box.querySelectorAll('.ec-help').forEach((b) => {
+    b.addEventListener('click', () => {
+      const issue = issues.find((x) => x.code === b.dataset.code);
+      if (issue) openManualForIssue(issue, 'clicked');
+    });
+  });
+}
+
+/** 修复没成功：如实报错，并把对应教程自动打开（同一章节主进程 60 秒内只弹一次） */
+function failFix(issue, ctl, body) {
+  const msg = body || '请按教程手动处理';
+  if (ctl && typeof ctl.update === 'function') ctl.update({ body: msg, type: 'error', sticky: true });
+  else toast({ title: '修复未完成', body: msg, type: 'error' });
+  openManualForIssue(issue, 'fix-failed');
 }
 
 async function fixIssue(issue) {
@@ -2276,11 +2832,13 @@ async function fixIssue(issue) {
           type: 'info',
           sticky: true,
         });
+        // 自动提权走不通时，同步把图文教程打开，避免用户对着系统窗口不知道勾哪个
+        openManualForIssue(issue, 'fix-failed');
       } else if (r.cancelled) {
         t.update({ title: 'Cancelado', body: r.error || 'No se obtuvieron permisos de administrador; no se realizaron cambios.', type: 'info', spinner: false });
         setTimeout(t.dismiss, 4200);
       } else {
-        t.update({ title: 'No se pudo habilitar', body: r.error || r.note || 'Intenta de nuevo', type: 'error', sticky: true });
+        failFix(issue, t, r.error || r.note || '未能开启硬件加速，已打开对应教程');
       }
       break;
     }
@@ -2305,6 +2863,126 @@ async function fixIssue(issue) {
     case 'lock': {
       const r = await api.clearLocks().catch(() => ({ ok: false }));
       toast(r.ok ? { title: 'Archivos de bloqueo residuales eliminados', type: 'ok' } : { title: 'Error al limpiar', body: r.error, type: 'error' });
+      break;
+    }
+    // ---- 自动检测（自动 debug）新增的修复动作 ----
+    case 'restartRuntime': {
+      // unauthorized / 引导卡死 / 孤儿锁的首选自愈动作：停一次再拉起来（走冷启动）
+      const t = toast({ title: '正在重启安卓运行时…', body: '会重新引导一次，大约十几秒', type: 'info', sticky: true, spinner: true });
+      const r = await api.restartRuntime().catch(() => ({ ok: false }));
+      if (r && r.ok) {
+        t.update({ title: '安卓运行时已重启', body: '授权弹窗请点「允许」', type: 'ok' });
+        setTimeout(t.dismiss, 3000);
+      } else {
+        failFix(issue, t, (r && r.error) || '重启失败，已打开对应教程');
+      }
+      break;
+    }
+    case 'orphans': {
+      const r = await api.clearOrphans().catch(() => ({ ok: false }));
+      toast(r && r.ok
+        ? { title: '已清理残留的模拟器进程', type: 'ok' }
+        : { title: '清理失败', body: (r && r.error) || '请重试', type: 'error' });
+      break;
+    }
+    case 'snapshots': {
+      const r = await api.clearSnapshot().catch(() => ({ ok: false }));
+      toast(r && r.ok
+        ? { title: '已作废快速启动快照', body: '下次打开应用会走一次完整冷启动', type: 'ok' }
+        : { title: '作废失败', body: (r && r.error) || '请重试', type: 'error' });
+      break;
+    }
+    case 'dataReset': {
+      // 扩容被差量盘挡住时必须重建：会清掉已装应用，所以只引导、不自动做。
+      toast({
+        title: '需要重建安卓数据分区',
+        body: '到「设置 → 性能与资源」点「立即扩容」；提示需要重置时确认一次（会清空已装应用）。',
+        type: 'info',
+        sticky: true,
+      });
+      openSettings().then(() => focusGroup($('perfGroup'))).catch(() => {});
+      break;
+    }
+    case 'orientation': {
+      // 让物理面板方向跟上策略：策略要横屏就切横屏，要竖屏就切竖屏
+      const s = (state.settings && state.settings.display) || {};
+      const mode = s.orientationMode || 'auto';
+      if (mode === 'auto') {
+        toast({ title: '当前是「跟随应用」', body: '面板方向会按应用自动切换；若某个应用方向不对，可对它单独指定。', type: 'info' });
+        break;
+      }
+      const wantLandscape = mode === 'landscape';
+      state.settings = await api.setSettings({ display: { landscape: wantLandscape } });
+      fillSettings(state.settings);
+      toast({
+        title: wantLandscape ? '面板已切成横屏' : '面板已切成竖屏',
+        body: '下次打开应用生效',
+        type: 'ok',
+      });
+      break;
+    }
+    case 'shared': {
+      toast({ title: '请检查共享目录', body: '到「设置 → 集成与文件」确认本机共享目录存在且可写。', type: 'info', sticky: true });
+      openSettings().then(() => focusGroup(document.querySelector('#settingsBody [data-cat="files"]'))).catch(() => {});
+      break;
+    }
+    // ---- 0.6.2 声音检测对应的修复动作 ----
+    case 'audio': {
+      const t = toast({ title: '正在打开安卓应用声音…', body: '马上重启运行时让 -no-audio 失效', type: 'info', sticky: true, spinner: true });
+      const s = await api.setSettings({ engine: { audio: true } }).catch(() => null);
+      if (!s) { failFix(issue, t, '没能保存声音设置，已打开对应教程'); break; }
+      state.settings = s;
+      fillSettings(s);
+      const r = await api.restartRuntime().catch(() => ({ ok: false }));
+      if (r && r.ok !== false) {
+        t.update({ title: '声音已打开', body: '运行时已重启，现在应该能听到应用声音了', type: 'ok' });
+        setTimeout(t.dismiss, 3600);
+      } else {
+        failFix(issue, t, '声音开关已打开，但运行时重启失败，已打开对应教程');
+      }
+      break;
+    }
+    case 'audioService': {
+      // MSIX / 普通权限都拿不到系统服务的提权操作，直接把教程送到用户面前
+      toast({ title: '需要手动启动 Windows Audio', body: '已打开教程，照着做一次即可', type: 'info', sticky: true });
+      openManualForIssue(issue, 'clicked');
+      break;
+    }
+    case 'microphone': {
+      const t = toast({ title: '正在打开麦克风输入…', body: '马上重启运行时让录音设备生效', type: 'info', sticky: true, spinner: true });
+      const s = await api.setSettings({ engine: { microphone: true } }).catch(() => null);
+      if (!s) { failFix(issue, t, '没能保存麦克风设置，已打开对应教程'); break; }
+      state.settings = s;
+      fillSettings(s);
+      const r = await api.restartRuntime().catch(() => ({ ok: false }));
+      if (r && r.ok !== false) {
+        t.update({ title: '麦克风已打开', body: '运行时已重启，应用现在应该能录音了', type: 'ok' });
+        setTimeout(t.dismiss, 3600);
+      } else {
+        failFix(issue, t, '麦克风开关已打开，但运行时重启失败，已打开对应教程');
+      }
+      break;
+    }
+    case 'repairNetwork': {
+      const t = toast({ title: '正在重置安卓网络…', body: '应用清单会保留', type: 'info', sticky: true, spinner: true });
+      const r = await api.runtimeRepairNetwork().catch(() => ({ ok: false }));
+      if (r && r.ok !== false) {
+        t.update({ title: '安卓网络已重置', body: '下次打开应用重新联网', type: 'ok' });
+        setTimeout(t.dismiss, 3000);
+      } else {
+        t.update({ title: '重置失败', body: (r && r.error) || '请重试', type: 'error' });
+      }
+      break;
+    }
+    case 'report': {
+      const r = await api.doctorReport().catch(() => null);
+      toast(r && r.ok !== false
+        ? { title: '诊断报告已导出', body: '把报告发给作者可以最快定位问题', type: 'ok' }
+        : { title: '导出失败', body: (r && r.error) || '请重试', type: 'error' });
+      break;
+    }
+    case 'settings': {
+      openSettings();
       break;
     }
     default:

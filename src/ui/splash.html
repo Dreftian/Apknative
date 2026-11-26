@@ -8,11 +8,16 @@
 </head>
 <body>
 <div class="splash" id="splash">
+  <!-- 极简苹果风氛围层：柔和光晕，缓慢呼吸 -->
+  <div class="aura" aria-hidden="true"></div>
+  <div class="halo" aria-hidden="true"></div>
+
   <!-- Logo 区域 -->
   <div class="logo-wrap">
-    <img class="logo" id="logo" src="assets/logo.png" alt="Apknative" draggable="false" />
-    <div class="brand">Apknative</div>
-    <div class="tagline">Ejecutor de aplicaciones Android para Windows</div>
+    <div class="logo-glow" aria-hidden="true"></div>
+    <img class="logo" id="logo" src="assets/logo.png" alt="ApkStart" draggable="false" />
+    <div class="brand">ApkStart</div>
+    <div class="tagline">Windows 上的安卓应用运行器</div>
   </div>
 
   <!-- 进度条 -->
@@ -38,6 +43,7 @@
   <div class="footer">Powered by RoutineMiku · v<span id="ver"></span></div>
 </div>
 
+<script src="i18n-dom.js"></script>
 <script src="splash.js"></script>
 </body>
 </html>

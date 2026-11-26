@@ -269,8 +269,20 @@ class Provisioner {
     //  3) 全新安装（两处都没有）→ 落在运行时目录，因为用户数据目录可能是被
     //     重定向过的临时目录（CI 组装运行时就是这种情况，写歪会直接校验失败）。
     //  4) 运行时目录只读（MSIX 包内）→ 必须落到用户数据目录，否则 .img.xz 展不开。
+    //
+    // 另外（0.6.0 修复）：优先选「已经展开好的镜像」那一处。之前只要运行时目录里
+    // 有 system-images（哪怕只有 .img.xz）就选它，结果用户数据目录里明明有一份
+    // 3.1GB 可用的 system.img，却还每次去解压缩包 —— 压缩包一旦截断（0.5.9 就是
+    // 这样），解压必然失败，表现为「装完什么应用都打不开」。
+    // 现在：谁能直接用就用谁，都不完整时才选下载/解压的落点。
+    const expandedImgDir = (base) => path.join(base, `android-${sysApi}`, sysTag, sysAbi, 'system.img');
+    const hasExpanded = (base) => {
+      try { return fs.statSync(expandedImgDir(base)).size > 100 * 1024 * 1024; } catch (_) { return false; }
+    };
     let sysRoot;
     if (!rootWritable) sysRoot = dataImg;
+    else if (hasExpanded(rootImg)) sysRoot = rootImg;
+    else if (hasExpanded(dataImg)) sysRoot = dataImg;
     else if (fs.existsSync(rootImg)) sysRoot = rootImg;
     else if (fs.existsSync(dataImg)) sysRoot = dataImg;
     else sysRoot = rootImg;
@@ -884,7 +896,18 @@ class Provisioner {
             // Electron 的 Node 20 不支持 require(ESM) 会抛错；而 exports 又不允许
             // 直接写 '@napi-rs/lzma/index.js'，所以用 require.resolve 定位目录后按文件路径引。
             const path0 = require('path');
-            const lzmaDir = path0.dirname(require.resolve('@napi-rs/lzma'));
+            let lzmaDir;
+            try {
+              lzmaDir = path0.dirname(require.resolve('@napi-rs/lzma'));
+            } catch (_) {
+              // 打包时漏带 node_modules/@napi-rs 就会走到这里。以前直接抛
+              // "Cannot find module '@napi-rs/lzma'"+一长串 require stack，
+              // 用户完全看不懂，只会觉得「装完什么应用都打不开」。
+              // 明确告诉他这是安装包不完整，而不是他的电脑有问题。
+              const e2 = new Error('安装包不完整：缺少解压组件 @napi-rs/lzma，系统镜像无法展开。请重新下载完整版，或改用商店版。');
+              e2.code = 'LZMA_MISSING';
+              throw e2;
+            }
             const { xz } = require(path0.join(lzmaDir, 'index.js'));
             const webIn = Readable.toWeb(fs.createReadStream(j.src));
             const webOut = xz.decompressStream(webIn);
@@ -929,7 +952,46 @@ class Provisioner {
    * 「用户还没下镜像」，去网上拉一套 1.5GB 的 —— 这正是「明明装完带了镜像，
    * 结果还在下载」的根因。返回值里的 compressed 标记表示「还需要展开一次」。
    */
+  /**
+   * 校验一个目录是否是合法的自定义系统镜像目录。
+   * 需包含 system.img 与 kernel-ranchu/kernel（Android SDK system-images 结构）。
+   */
+  validateSysImgDir(dir) {
+    dir = String(dir || '').trim();
+    if (!dir) return { ok: false, note: '目录为空' };
+    try {
+      if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return { ok: false, note: '目录不存在' };
+      const systemImg = path.join(dir, 'system.img');
+      const size = fileSize(systemImg);
+      const kernelOk = fs.existsSync(path.join(dir, 'kernel-ranchu')) || fs.existsSync(path.join(dir, 'kernel'));
+      if (size <= MIN_SIZE.sysimg || !kernelOk) {
+        return { ok: false, size, note: '目录里需要同时有 system.img 和 kernel-ranchu' };
+      }
+      const m = /system-images[\\/]android-(\d+)[\\/]([^\\/]+)[\\/]([^\\/]+)/.exec(dir.replace(/\//g, '\\'));
+      return {
+        ok: true, dir, size, compressed: false, custom: true,
+        api: m ? Number(m[1]) : DEFAULT_SYSIMG.api,
+        tag: m ? m[2] : DEFAULT_SYSIMG.tag,
+        abi: m ? m[3] : DEFAULT_SYSIMG.abi,
+      };
+    } catch (e) { return { ok: false, note: e.message }; }
+  }
+
+  /**
+   * 用户自定义系统镜像目录（设置 → 运行时 → 自定义系统镜像）。
+   * 返回 null 表示未配置；返回对象含 ok 标记（ok:false 表示配置了但无效）。
+   */
+  customImageInfo() {
+    let dir = '';
+    try { dir = String((store.getSettings().runtime || {}).customSysImgDir || '').trim(); } catch (_) { return null; }
+    if (!dir) return null;
+    return this.validateSysImgDir(dir);
+  }
+
   systemImageInfo() {
+    // 自定义镜像优先：配置了就绝不再联网下载内置镜像。
+    const custom = this.customImageInfo();
+    if (custom && custom.ok) return custom;
     const p = this.paths();
     const roots = [p.sysImgRoot, path.join(this.root, 'system-images'), path.join(this.appRoot, 'engine', 'system-images')];
     // 先在默认位置（API34 Play）找，再退到「随便哪套镜像」。
@@ -1118,6 +1180,10 @@ class Provisioner {
 
   /** ARM 兼容镜像（Google Play 版）是否已就位 */
   playImageInfo() {
+    // 自定义镜像优先于内置 Play 镜像：否则 imageChoice() 会因 play.ok 为真
+    // 而选中内置兼容镜像，忽略用户指定的镜像。
+    const custom = this.customImageInfo();
+    if (custom && custom.ok) return custom;
     const p = this.paths();
     const rel = `android-${PLAY_SYSIMG.api}/${PLAY_SYSIMG.tag}/${PLAY_SYSIMG.abi}`;
     // 两个位置都看：展开目标（可写的数据目录）与包内原始位置。

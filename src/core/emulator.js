@@ -38,7 +38,10 @@ function describeExitCode(code) {
     case 1: return '启动参数或环境错误';
     case 3221225477: return '0xC0000005 访问冲突，渲染后端崩溃';
     case 3221225725: return '0xC00000FD 栈溢出';
-    case 3221225781: return '0xC0000135 缺少 DLL（VC++ 运行库 / 运行时组件被杀毒删除）';
+    // 0xC0000135 只说明「某个依赖 DLL 没加载成功」，不能据此断定是 VC++ 没装
+    // 或杀毒删文件：商店版从 WindowsApps 只读目录拉起子进程时同样会报这个码。
+    // 具体是哪个 DLL，要看 WER 的 FaultingModuleName，别在 UI 上替用户下结论。
+    case 3221225781: return '0xC0000135 依赖 DLL 加载失败（原因待查，见内置手册 6.8）';
     case 3221225506: return '0xC0000022 拒绝访问（驱动或权限问题）';
     case 3221225595: return '0xC000007B 镜像位数不匹配或 DLL 损坏';
     default: return '';
@@ -119,10 +122,18 @@ class EmulatorEngine {
     return { emulatorExe, sysImgDir: img.dir, sysImgOk: img.ok, root: emulatorExe ? path.dirname(path.dirname(emulatorExe)) : p.root };
   }
 
-  /** 选镜像：有通用镜像（API 34 Play）就用它，不再让用户切「兼容模式」 */
+  /** 选镜像：用户自定义镜像 > 通用镜像（API 34 Play）> 任意内置镜像 */
   imageChoice() {
+    // 自定义镜像最高优先：playImageInfo 会把它顶上来，这里识别 custom 标记，
+    // 避免把它误显示成「Google Play 兼容镜像」。abi 跟随目录推断，缺省 x86_64。
     const play = this.provisioner.playImageInfo();
+    if (play.ok && play.custom) {
+      return { compat: false, custom: true, api: play.api, tag: play.tag, dir: play.dir, abi: play.abi || 'x86_64' };
+    }
     const base = this.provisioner.systemImageInfo();
+    if (base.ok && base.custom) {
+      return { compat: false, custom: true, api: base.api, tag: base.tag, dir: base.dir, abi: base.abi || 'x86_64' };
+    }
     if (play.ok) {
       return { compat: true, api: play.api, tag: play.tag, dir: play.dir, abi: 'x86_64' };
     }
@@ -404,7 +415,7 @@ class EmulatorEngine {
     const choice = this.imageChoice();
     const tag = choice.tag;
     const api = choice.api;
-    const tagDisplay = choice.compat ? 'Google Play (ARM 兼容)' : 'AOSP';
+    const tagDisplay = choice.custom ? '自定义镜像' : (choice.compat ? 'Google Play (ARM 兼容)' : 'AOSP');
 
     fs.writeFileSync(
       path.join(home, `${AVD_NAME}.ini`),
@@ -490,7 +501,10 @@ class EmulatorEngine {
       // 快照完全由命令行 -snapshot apkstart 控制：用独立名字，绝不误加载
       // 旧版遗留的 default_boot（那是 API30 镜像的内存状态，加载必进引导循环）。
       'hw.sdCard=no',
-      'hw.audioInput=none',
+      // 麦克风输入：0.6.4 起默认开启，让语音/通话/录音类应用能用 PC 麦克风。
+      // 旧版写死 none 会让 guest 里查不到任何录音设备（AudioRecord 直接失败）。
+      // 用户可在设置里显式关掉（engine.microphone=false）。驱动补丁可覆盖此键。
+      `hw.audioInput=${this.settings?.engine?.microphone === false ? 'no' : 'yes'}`,
       'hw.camera.back=none',
       'hw.camera.front=none',
       'hw.gps=no',
@@ -643,14 +657,23 @@ class EmulatorEngine {
     const args = [
       '-avd', AVD_NAME,
       '-port', String(port),
-      // 音频：默认开启（让安卓应用的提示音/视频声音能放出来）。      // 仅当用户在设置里显式关闭时才传 -no-audio 省一点 CPU。
-      ...(this.settings?.engine?.audio === false ? ['-no-audio'] : []),
+      // 音频：-no-audio 会连麦克风一起关掉（整个音频子系统都停）。
+      // 只有「声音」和「麦克风」都显式关闭时才传它省 CPU；
+      // 只要有一边还开着就必须保留音频子系统，否则 config.ini 的 hw.audioInput=yes 也白设。
+      ...(this.settings?.engine?.audio === false && this.settings?.engine?.microphone === false
+        ? ['-no-audio'] : []),
       '-no-boot-anim',
       '-no-metrics',
       // 关掉崩溃上报：一旦历史崩溃报告存在，emulator 会弹「同意上传」模态框，
       // 主线程被卡住、永远不开机（日志表现为 Showing crashdialog to get consent）。
       '-crash-report-mode', 'disabled',
       '-gpu', gpu,
+      // AMD + emulator 37.x：host 后端的 Vulkan 初始化会失败，进程起来十几秒
+      // 后直接 exit 1，于是被记成「host 不可用」永久退回 swangle（软件渲染），
+      // 视频/滑动全都掉帧。关掉 Vulkan 让它走 GL，才能真的吃到硬件加速。
+      // 软件后端本来就不用 Vulkan，加上只会多一层不确定性，所以只对 host 生效。
+      ...(gpu === 'host' && process.platform === 'win32' && doctor.detectGpuVendor() === 'amd'
+        ? ['-feature', '-Vulkan'] : []),
       '-memory', String(memoryMB),
       '-cores', String(cores),
     ];
@@ -1277,7 +1300,14 @@ class EmulatorEngine {
     // 升级运行时后自动重新给它一次机会。
     const badGpuKey = this.settings.engine.badGpu || '';
     const [badVer, badGpu] = badGpuKey.includes('|') ? badGpuKey.split('|') : ['', ''];
-    if (badGpu && badVer === emuVersion) {
+    // 关掉 Vulkan 之后 host 有机会真的可用：每个 emulator 版本重试一次，
+    // 免得老记录把用户永久钉在软件渲染上（那是「一直卡」的根因之一）。
+    const vulkanRetried = String(this.settings.engine.badGpuVulkanTried || '');
+    const retryHostWithoutVulkan = badGpu === 'host' && badVer === emuVersion && vulkanRetried !== emuVersion;
+    if (retryHostWithoutVulkan) {
+      store.saveSettings({ engine: { badGpu: '', badGpuVulkanTried: emuVersion } });
+      onLog('上次 host 渲染崩溃疑似 Vulkan 导致，本次以 -feature -Vulkan 重试硬件加速');
+    } else if (badGpu && badVer === emuVersion) {
       const rank = (v) => (v.gpu === badGpu ? 1 : 0);
       variants.sort((a, b) => rank(a) - rank(b));
       if (variants[0] && variants[0].gpu === badGpu && variants.length > 1) {
