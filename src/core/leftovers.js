@@ -2,12 +2,12 @@
 /**
  * 清理旧版本残留。
  *
- * 用户升级 ApkStart 常出现「装过好几个版本、卸载不干净」：便携版每换一次版本就多一个
- * ApkStart-vX.Y.Z-win64-portable 目录；NSIS 安装版升级后可能留下指向已删除目录的
+ * 用户升级 Apknative 常出现「装过好几个版本、卸载不干净」：便携版每换一次版本就多一个
+ * Apknative-vX.Y.Z-win64-portable 目录；NSIS 安装版升级后可能留下指向已删除目录的
  * 卸载项；更新过程还会在数据目录里留下一堆临时包。
  *
  * 这里只做**可证明安全**的清理：
- *   - 只认「目录里确实有 ApkStart.exe」的旧版本目录，且绝不碰当前正在运行的那个；
+ *   - 只认「目录里确实有 Apknative.exe」的旧版本目录，且绝不碰当前正在运行的那个；
  *   - 只删除「InstallLocation 已经不存在」的注册表卸载项（那个本来就已经是死条目）；
  *   - 只删自己更新缓存里的临时文件与指向不存在目标的开始菜单/桌面快捷方式。
  * 任何一步拿不准就跳过，并把原因如实返回给界面。
@@ -18,6 +18,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 
 const EXE = 'Apknative.exe';
+// 旧版 ApkStart 的程序目录同样要能发现并清理，升级后不会留下两份。
 const LEGACY_EXE = 'ApkStart.exe';
 function hasExe(d) {
   return fs.existsSync(path.join(d, EXE)) || fs.existsSync(path.join(d, LEGACY_EXE));
@@ -51,7 +52,7 @@ function norm(p) {
  * 便携版解压到别的地方（E:\下载、桌面、某个项目目录）就永远扫不到 —— 这正是
  * 「其他文件夹里的旧版本清不掉」的原因。现在多路发现：
  *   - 常见安装位置；
- *   - 各磁盘根目录下的浅层（很多便携版直接丢在 D:\ApkStart-…）；
+ *   - 各磁盘根目录下的浅层（很多便携版直接丢在 D:\Apknative-…）；
  *   - 桌面 / 开始菜单里现存快捷方式指向的真实 exe 所在目录（最准，用户装过就一定有）。
  */
 function candidateRoots(installDir) {
@@ -79,7 +80,7 @@ function candidateRoots(installDir) {
 }
 
 /**
- * 从快捷方式（.lnk / .desktop）反查 ApkStart.exe 的真实所在目录。
+ * 从快捷方式（.lnk / .desktop）反查 Apknative.exe 的真实所在目录。
  * 这是最可靠的发现手段：只要用户曾经创建过桌面图标或开始菜单项，目标路径就在里面，
  * 无论它被放在哪个盘、哪个深层文件夹。
  */
@@ -124,7 +125,7 @@ function rootsFromShortcuts() {
   return [...dirs];
 }
 
-/** 旧版本程序目录：形如 Apknative* 或 ApkStart*，且里面有 exe，且不是当前安装目录 */
+/** 旧版本程序目录：形如 Apknative*，且里面有 Apknative.exe，且不是当前安装目录 */
 function scanDirs(installDir) {
   const out = [];
   const seen = new Set();
@@ -186,7 +187,7 @@ function scanRegistry() {
       for (const b of blocks) {
         const key = (/^(HKEY_[^\r\n]+)$/m.exec(b) || [])[1];
         if (!key) continue;
-        if (!/\\(Apknative|ApkStart)/i.test(key)) continue;
+        if (!/\\(?:Apknative|ApkStart)/i.test(key)) continue;
         const loc = (/InstallLocation\s+REG_\w+\s+(.+)/i.exec(b) || [])[1];
         const disp = (/DisplayName\s+REG_\w+\s+(.+)/i.exec(b) || [])[1];
         const unins = (/UninstallString\s+REG_\w+\s+(.+)/i.exec(b) || [])[1];
@@ -230,7 +231,7 @@ function scanTemp(dataDir) {
 }
 
 /** 旧/废弃的快速启动快照：default_boot 是早期版本留下的（一份 ram.img 约 3GB），
- *  *.stale-* 是「删不掉就改名」的残留。当前快照名是 apkstart，绝不碰。 */
+ *  *.stale-* 是「删不掉就改名」的残留。当前快照名是 apknative，绝不碰。 */
 function scanSnapshots(avdHome) {
   const out = [];
   if (!avdHome) return out;

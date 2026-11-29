@@ -2,8 +2,8 @@
 /**
  * 底座：自带的 Google Android Emulator（QEMU 全系统虚拟化）
  *
- * 这是 ApkStart 的默认底座，也是唯一「完全自持」的底座：
- * adb / emulator / 系统镜像都由 ApkStart 自己下载和管理，不依赖用户机器上
+ * 这是 Apknative 的默认底座，也是唯一「完全自持」的底座：
+ * adb / emulator / 系统镜像都由 Apknative 自己下载和管理，不依赖用户机器上
  * 已经装了什么模拟器。
  *
  * 真正的实现在 core/engine.js（Runtime）与 core/emulator.js（EmulatorEngine）里，
@@ -24,7 +24,7 @@ class BuiltinBackend extends Backend {
   static get label() { return '自带运行时（Android Emulator + QEMU）'; }
 
   static get summary() {
-    return '零第三方依赖：apkstart 自己下载并管理 Android 14 镜像，ARM 应用走镜像自带的翻译层。'
+    return '零第三方依赖：apknative 自己下载并管理 Android 14 镜像，ARM 应用走镜像自带的翻译层。'
       + '首次启动约 25 秒，之后靠 quickboot 快照秒进。';
   }
 

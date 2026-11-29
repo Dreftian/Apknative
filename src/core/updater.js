@@ -1,11 +1,11 @@
 'use strict';
 /**
- * 在线更新：从 GitHub Releases（RoutineMiku/apkstart）取最新版本，下载并原地替换。
+ * 在线更新：从 GitHub Releases（Dreftian/Apknative）取最新版本，下载并原地替换。
  *
  * 三个形态都要照顾到：
- *   - 安装版（NSIS）：下载 `ApkStart-x.y.z-Setup.exe`，静默安装（/S）；
- *   - 轻量版（便携 zip，运行时按需下载）：下载 `ApkStart-vX-win64-portable.zip`，
- *     解压后覆盖程序目录 —— 运行时目录（%APPDATA%\apkstart\runtime）与已装应用、
+ *   - 安装版（NSIS）：下载 `Apknative-x.y.z-Setup.exe`，静默安装（/S）；
+ *   - 轻量版（便携 zip，运行时按需下载）：下载 `Apknative-vX-win64-portable.zip`，
+ *     解压后覆盖程序目录 —— 运行时目录（%APPDATA%\apknative\runtime）与已装应用、
  *     快照全都在用户目录里，替换程序文件不会动它们；
  *   - 完整版（便携但带 runtime）：同轻量版，只是目录里多了 resources\runtime。
  *
@@ -100,7 +100,7 @@ class Updater {
   async check(opts = {}) {
     const merged = await this.sources.latest({ force: !!opts.force });
     const pick = (re) => merged.assets.find((a) => re.test(String(a.name || '')));
-    // 发行版里同时挂着「便携包」和「运行时整包」（ApkStart-runtime-*.zip）。
+    // 发行版里同时挂着「便携包」和「运行时整包」（Apknative-runtime-*.zip）。
     // 兜底的 .zip 匹配必须把运行时整包排除掉：某次发布如果只有运行时整包、
     // 没有便携包，旧逻辑会把它当更新包解压进程序目录（多出 1.5GB 文件、程序也被换坏）。
     const isRuntimePack = (a) => inc.isAuxAsset((a && a.name) || '');
@@ -168,7 +168,7 @@ class Updater {
     // 优先尝试增量：只下清单 + 代码包（几 MB），本机 Electron 版本一致、逐文件
     // 哈希都对得上才采用。任何一步不满足就当作没增量，无缝退回下面的完整包下载。
     // 上次增量替换失败过 → 这次直接走完整包，别再重放坏载荷（resumable 也认这个标记）
-    const forcedFull = fs.existsSync(path.join(dir, '.apkstart-force-full'));
+    const forcedFull = fs.existsSync(path.join(dir, '.apknative-force-full'));
     if (it.incremental && it.hasUpdate !== false && !forcedFull) {
       try {
         const job = await this._prepareApp(it, dir);
@@ -286,7 +286,7 @@ class Updater {
     }
 
     const payload = path.join(dir, 'app-payload');
-    // 上次下载解压成功但替换失败：直接复用（和完整包的 .apkstart-ready 同理）
+    // 上次下载解压成功但替换失败：直接复用（和完整包的 .apknative-ready 同理）
     if (this._payloadReady(payload, it.version)) {
       this.onProgress({ stage: 'ready', percent: 100, message: '已有下载好的增量包，直接复用' });
       return { mode: 'app', payload, version: it.version, manifest };
@@ -381,9 +381,10 @@ class Updater {
 
   /** 载荷就绪标记文件：解压完整落盘后才写，供跨进程复用判断 */
   _readyFile(payload) {
-    const f1 = path.join(payload, '.apknative-ready');
-    const f2 = path.join(payload, '.apkstart-ready');
-    return fs.existsSync(f2) ? f2 : f1;
+    // 旧版 ApkStart 的载荷用 .apkstart-ready；升级时若上次正好下到一半，
+    // 继续复用同一份载荷，不重新下一遍。
+    const legacy = path.join(payload, '.apkstart-ready');
+    return fs.existsSync(legacy) ? legacy : path.join(payload, '.apknative-ready');
   }
 
   _markPayloadReady(payload, version, mode = 'zip') {
@@ -403,7 +404,7 @@ class Updater {
         return fs.existsSync(path.join(payload, 'resources', 'app', 'package.json'));
       }
       // 完整载荷：程序主 exe 必须在。没有说明解压中断/被杀软删过。
-      const exeName = path.basename(this.exePath || 'ApkStart.exe');
+      const exeName = path.basename(this.exePath || 'Apknative.exe');
       return !!findInDir(payload, exeName);
     } catch (_) {
       return false;
@@ -427,7 +428,7 @@ class Updater {
         if (this._payloadReady(payload, v)) return { mode: 'zip', payload, version: v };
         // 增量载荷（上次增量替换失败标记了强制完整包 → 不重放）
         const appPayload = path.join(this.updateDir, v, 'app-payload');
-        if (!fs.existsSync(path.join(this.updateDir, v, '.apkstart-force-full'))
+        if (!fs.existsSync(path.join(this.updateDir, v, '.apknative-force-full'))
             && this._payloadReady(appPayload, v)) {
           return { mode: 'app', payload: appPayload, version: v };
         }
@@ -490,8 +491,8 @@ class Updater {
         `} else {`,
         `  if ($hasBackup) { try { Remove-Item -LiteralPath $backup -Force } catch {} }`,
         // 只有确认复制成功，才清掉载荷与就绪标记；否则留给 findResumableJob 续做。
-        `  try { Remove-Item -LiteralPath (Join-Path $src '.apknative-ready') -Force } catch {}`,
         `  try { Remove-Item -LiteralPath (Join-Path $src '.apkstart-ready') -Force } catch {}`,
+        `  try { Remove-Item -LiteralPath (Join-Path $src '.apknative-ready') -Force } catch {}`,
         `  Remove-Item -Path $src -Recurse -Force`,
         `}`,
       );
@@ -529,12 +530,13 @@ class Updater {
         `  $applyOk = $false`,
         // 增量替换真失败了（不是瞬时占用）：留个标记，下次启动强制走完整包，
         // 避免resumable 无限重放同一个坏载荷 —— 这是 issue #98 死循环的增量版。
-        `  try { New-Item -ItemType File -Force -Path ${psq(path.join(this.updateDir, job.version, '.apkstart-force-full'))} | Out-Null } catch {}`,
+        `  try { New-Item -ItemType File -Force -Path ${psq(path.join(this.updateDir, job.version, '.apknative-force-full'))} | Out-Null } catch {}`,
         `  if (Test-Path $appDst) { try { Remove-Item -LiteralPath $appDst -Recurse -Force } catch {} }`,
         `  if ($hasBackup) { try { Move-Item -LiteralPath $backup -Destination $appDst -Force } catch {} }`,
         `} else {`,
         `  if ($hasBackup) { try { Remove-Item -LiteralPath $backup -Recurse -Force } catch {} }`,
         `  try { Remove-Item -LiteralPath (Join-Path $src '.apkstart-ready') -Force } catch {}`,
+        `  try { Remove-Item -LiteralPath (Join-Path $src '.apknative-ready') -Force } catch {}`,
         `}`,
       );
     } else {

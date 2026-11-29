@@ -9,8 +9,8 @@
  * 跳过区域（用户数据 / 日志 / 代码）用 data-i18n-skip 标记，例如应用名、包名、路径。
  */
 (function initI18nDom() {
-  const api = (window.apkstart && window.apkstart.i18n)
-    || (window.apkstartSplash && window.apkstartSplash.i18n);
+  const api = (window.apknative && window.apknative.i18n)
+    || (window.apknativeSplash && window.apknativeSplash.i18n);
   if (!api || typeof api.lookup !== 'function') return;
 
   const TEXT_ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
@@ -198,7 +198,7 @@
     }
   }
 
-  window.ApkStartI18N = {
+  window.ApknativeI18N = {
     t: (s, vars) => api.t(s, vars),
     apply: walk,
     retranslateAll,

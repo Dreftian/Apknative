@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
-"""把 docs/USER-MANUAL.md 转成单文件、可打印的 HTML（无外部依赖）。
-只用标准库，便于离线重建：python docs/build-manual-html.py
+"""Convierte docs/USER-MANUAL.md en un HTML de un solo archivo, imprimible y sin dependencias externas.
+Solo usa la biblioteca estándar; se regenera sin conexión con: python docs/build-manual-html.py
 """
 import html
 import os
 import re
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(HERE, 'USER-MANUAL.md')
-OUT = os.path.join(HERE, 'ApkStart-用户手册.html')
-# 0.6.2 起手册内嵌进软件：同一份 HTML 也要落到 src/ui，随包分发。
-# 主进程打开的就是这一份，绝不依赖 docs/ 或外部文件。
+OUT = os.path.join(HERE, 'Apknative-Manual.html')
+# Desde 0.6.2 el manual va embebido en la app: el mismo HTML se copia a src/ui
+# y se distribuye con el paquete. El proceso principal abre esa copia y nunca
+# depende de docs/ ni de archivos externos.
 APP_OUT = os.path.join(ROOT, 'src', 'ui', 'manual.html')
 
 with open(SRC, encoding='utf-8') as f:
@@ -27,7 +29,11 @@ def inline(s):
 
 
 def slug(text, used):
-    base = re.sub(r'[^\w\u4e00-\u9fa5]+', '-', text).strip('-').lower() or 'sec'
+    # Los ids van dentro de file:// y de enlaces #ancla: se pliegan los acentos
+    # para que queden ASCII y no dependan de la codificación de la URL.
+    norm = unicodedata.normalize('NFKD', text)
+    norm = ''.join(c for c in norm if not unicodedata.combining(c))
+    base = re.sub(r'[^\w]+', '-', norm).strip('-').lower() or 'sec'
     s = base
     i = 2
     while s in used:
@@ -48,7 +54,7 @@ code_buf = []
 while i < n:
     line = lines[i]
 
-    # 代码块
+    # Bloque de código
     if line.startswith('```'):
         if not in_code:
             in_code = True
@@ -63,13 +69,13 @@ while i < n:
         i += 1
         continue
 
-    # 水平线
+    # Línea horizontal
     if re.match(r'^---+\s*$', line):
         out.append('<hr/>')
         i += 1
         continue
 
-    # 标题
+    # Título
     m = re.match(r'^(#{1,4})\s+(.*)$', line)
     if m:
         lvl = len(m.group(1))
@@ -81,7 +87,7 @@ while i < n:
         i += 1
         continue
 
-    # 表格
+    # Tabla
     if line.strip().startswith('|') and i + 1 < n and re.match(r'^\s*\|?[\s:\-|]+\|?\s*$', lines[i + 1]):
         def cells(row):
             return [c.strip() for c in row.strip().strip('|').split('|')]
@@ -102,7 +108,7 @@ while i < n:
         out.append(''.join(t))
         continue
 
-    # 引用
+    # Cita
     if line.startswith('> '):
         q = []
         while i < n and lines[i].startswith('>'):
@@ -111,7 +117,7 @@ while i < n:
         out.append('<blockquote>' + inline(' '.join(q)) + '</blockquote>')
         continue
 
-    # 有序列表
+    # Lista ordenada
     if re.match(r'^\d+\.\s+', line):
         items = []
         while i < n and re.match(r'^\d+\.\s+', lines[i]):
@@ -120,7 +126,7 @@ while i < n:
         out.append('<ol>' + ''.join('<li>' + inline(x) + '</li>' for x in items) + '</ol>')
         continue
 
-    # 无序列表
+    # Lista sin orden
     if re.match(r'^\s*[-*]\s+', line):
         items = []
         while i < n and re.match(r'^\s*[-*]\s+', lines[i]):
@@ -129,12 +135,12 @@ while i < n:
         out.append('<ul>' + ''.join('<li>' + inline(x) + '</li>' for x in items) + '</ul>')
         continue
 
-    # 空行
+    # Línea en blanco
     if not line.strip():
         i += 1
         continue
 
-    # 段落（合并连续普通行）
+    # Párrafo (une líneas normales consecutivas)
     para = [line.strip()]
     i += 1
     while i < n and lines[i].strip() and not re.match(r'^(#{1,4})\s|^\s*[-*]\s+|^\d+\.\s+|^>|^\s*\||^```|^---+\s*$', lines[i]):
@@ -155,7 +161,7 @@ doc = '''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ApkStart 产品使用手册与问题解决方案</title>
+<title>Apknative · Manual de uso y solución de problemas</title>
 <style>
 :root{--bg:#ffffff;--fg:#1f2328;--mut:#57606a;--line:#d0d7de;--code:#eff1f3;--accent:#0969da;--accent-soft:#ddf4ff;--warn:#9a6700;--warn-bg:#fff8c5;--head:#f6f8fa;--tbl:#f6f8fa}
 *{box-sizing:border-box}
@@ -197,15 +203,15 @@ tbody tr:nth-child(even){background:#fbfcfd}
 </head>
 <body>
 <div class="wrap">
-<aside><h2>目录</h2>
-<input id="tocSearch" type="search" placeholder="筛选目录（Ctrl+F 全文搜索）" autocomplete="off" />
+<aside><h2>Índice</h2>
+<input id="tocSearch" type="search" placeholder="Filtrar índice (Ctrl+F busca en todo el texto)" autocomplete="off" />
 <div id="tocList">__TOC__</div>
 </aside>
 <main>
 __BODY__
 </main>
 </div>
-<div class="btnbar"><button onclick="window.print()">打印 / 存为 PDF</button></div>
+<div class="btnbar"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
 <script>
 (function () {
   var input = document.getElementById('tocSearch');
@@ -215,7 +221,7 @@ __BODY__
     var q = input.value.trim().toLowerCase();
     links.forEach(function (a) { a.hidden = !!q && a.textContent.toLowerCase().indexOf(q) < 0; });
   });
-  // 自动教程按锚点打开时，把命中的目录项滚进视野
+  // Al abrir un tutorial automático por ancla, desplaza a la vista la entrada del índice
   if (location.hash) {
     var hit = document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (hit) setTimeout(function () { hit.scrollIntoView({ block: 'start' }); }, 80);
@@ -230,5 +236,5 @@ doc = doc.replace('__TOC__', toc_html).replace('__BODY__', body)
 for target in (OUT, APP_OUT):
     with open(target, 'w', encoding='utf-8') as f:
         f.write(doc)
-    print('生成:', target)
-    print('大小: %d KB' % (os.path.getsize(target) // 1024))
+    print('Generado:', target)
+    print('Tamaño: %d KB' % (os.path.getsize(target) // 1024))

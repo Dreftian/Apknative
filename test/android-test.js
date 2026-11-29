@@ -102,7 +102,7 @@ function fakeSettings(replies) {
   // 以及一个假的 `cmd`（模拟 Android 11+）。
   if (process.platform !== 'win32') {
     await test('在 sh 里：没有 cmd 时回退到 media，有 cmd 时不再调用 media', () => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-vol-'));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apknative-vol-'));
       const log = path.join(dir, 'calls.log');
       const write = (name, body) => {
         fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\n${body}\n`);

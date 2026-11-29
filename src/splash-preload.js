@@ -14,7 +14,7 @@ ipcRenderer.on('i18n:lang', (_e, next) => {
   }
 });
 
-contextBridge.exposeInMainWorld('apkstartSplash', {
+contextBridge.exposeInMainWorld('apknativeSplash', {
   i18n: {
     getLanguage: () => appI18n.getLanguage(),
     t: (text, vars) => appI18n.t(text, vars),
@@ -32,7 +32,4 @@ contextBridge.exposeInMainWorld('apkstartSplash', {
   onProgress: (cb) => { ipcRenderer.on('splash:progress', (_e, p) => cb(p)); },
   onDone: (cb) => { ipcRenderer.on('splash:done', () => cb()); },
   close: () => ipcRenderer.send('splash:close'),
-};
-
-contextBridge.exposeInMainWorld('apknativeSplash', splashApi);
-contextBridge.exposeInMainWorld('apkstartSplash', splashApi);
+});

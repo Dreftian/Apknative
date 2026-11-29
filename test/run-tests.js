@@ -35,7 +35,7 @@ test('能解析自身所在项目的 package.json 压缩包结构', () => {
   header.writeUInt16LE(0, 6);
   header.writeUInt16LE(0, 8); // stored
   const name = Buffer.from('hello.txt');
-  const data = Buffer.from('hello apkstart');
+  const data = Buffer.from('hello apknative');
   header.writeUInt16LE(name.length, 26);
   header.writeUInt32LE(data.length, 18);
   header.writeUInt32LE(data.length, 14);
@@ -56,7 +56,7 @@ test('能解析自身所在项目的 package.json 压缩包结构', () => {
 
   const zip = new ZipArchive(Buffer.concat([header, name, data, cen, name, eocd]));
   assert(zip.has('hello.txt'), '应能找到 hello.txt');
-  assert(zip.read('hello.txt').toString() === 'hello apkstart', '内容应一致');
+  assert(zip.read('hello.txt').toString() === 'hello apknative', '内容应一致');
 });
 
 console.log('\n[png.js]');
@@ -153,7 +153,7 @@ console.log('\n[合成 APK：axml + apk 全链路]');
   });
 }
 {
-  const tmp = path.join(os.tmpdir(), `apkstart-synth-${Date.now()}.apk`);
+  const tmp = path.join(os.tmpdir(), `apknative-synth-${Date.now()}.apk`);
   fs.writeFileSync(tmp, buildApkBytes());
   try {
     const meta = parseApk(tmp);

@@ -54,7 +54,7 @@ const baseOf = (server) => `http://127.0.0.1:${server.address().port}`;
     assert.equal(validRange(hdr('bytes 0-3/8', '4'), 0, 3, 8), true);
   });
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-range-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apknative-range-'));
   try {
     // /416: 带 Range 就回 416，不带 Range 回完整的 "good"
     // /bad: 探测 bytes=0-0 回合法头，其余请求一律回 bytes 0-3/8（与请求范围不符）

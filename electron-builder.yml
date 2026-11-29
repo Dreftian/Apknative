@@ -24,10 +24,6 @@ files:
 # 只保留界面支持的语言（Electron locales 从 41MB 降到 ~10MB）
 # 与 src/i18n/ 下的词典、build/pack.js 的 KEEP_LOCALES 保持一致。
 electronLanguages:
-  - es-419
-  - es
-  - es-US
-  - en-US
   - zh-CN
   - zh-TW
   - en-US
@@ -78,8 +74,7 @@ appx:
   capabilities:
     - runFullTrust
   languages:
-    - es-419
-    - es
+    - zh-CN
     - en-US
     - ru
     - vi
@@ -97,6 +92,12 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   displayLanguageSelector: false
+  # Interfaz del instalador en español por defecto; si el sistema está en otro
+  # idioma compatible, NSIS usa ese. El producto y la app son multiidioma.
+  language: '1034'
+  installerLanguages:
+    - es_ES
+    - en_US
   # always：即使桌面上已有同名 .lnk 也重建一次。
   # 默认的 true 只在「不存在」时才创建，某些机器上（安全软件拦截、桌面被
   # OneDrive 重定向、旧版残留了指向已删目录的坏快捷方式）会出现装完没图标，
@@ -129,5 +130,5 @@ linux:
   desktop:
     entry:
       Name: Apknative
-      Comment: Administrador y ejecutor de aplicaciones Android en Linux / FydeOS
+      Comment: Administra aplicaciones Android en FydeOS / Linux
       Categories: Utility;

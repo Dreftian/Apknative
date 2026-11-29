@@ -35,12 +35,12 @@ test('中文系统自动选中文', () => {
   assert(i18n.resolveLanguage('auto', ['zh-CN']) === 'zh', 'zh-CN 应选中 zh');
   assert(i18n.resolveLanguage('auto', ['zh-TW', 'en-US']) === 'zh', 'zh-TW 应选中 zh');
 });
-test('非中文系统按语言匹配，未知语言落英文', () => {
+test('非中文系统按语言匹配，未知语言落西班牙语', () => {
   assert(i18n.resolveLanguage('auto', ['en-US']) === 'en', 'en-US 应选中 en');
   assert(i18n.resolveLanguage('auto', ['ru-RU']) === 'ru', 'ru-RU 应选中 ru');
   assert(i18n.resolveLanguage('auto', ['ja-JP']) === 'ja', 'ja-JP 应选中 ja');
-  assert(i18n.resolveLanguage('auto', ['fr-FR']) === 'en', '不支持的语言应落到英文');
-  assert(i18n.resolveLanguage('auto', []) === 'en', '空列表应落到英文');
+  assert(i18n.resolveLanguage('auto', ['fr-FR']) === 'es', '不支持的语言应落到西班牙语');
+  assert(i18n.resolveLanguage('auto', []) === 'es', '空列表应落到西班牙语');
 });
 test('显式设置优先于系统语言', () => {
   assert(i18n.resolveLanguage('zh', ['en-US']) === 'zh', '显式 zh');
@@ -75,7 +75,7 @@ test('缺失译文回退中文', () => {
 test('逻辑串不翻译', () => {
   assert(i18n.t('adb devices') === 'adb devices', 'adb 命令不能被改');
   assert(i18n.t('emulator-5554') === 'emulator-5554', '设备名不能被改');
-  assert(i18n.t('/sdcard/ApkStartShared') === '/sdcard/ApkStartShared', '路径不能被改');
+  assert(i18n.t('/sdcard/ApknativeShared') === '/sdcard/ApknativeShared', '路径不能被改');
 });
 test('显式占位符插值', () => {
   assert(

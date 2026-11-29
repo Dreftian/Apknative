@@ -1,6 +1,6 @@
 'use strict';
 /**
- * ApkStart 主进程
+ * Apknative 主进程
  * 职责：窗口 / 托盘 / 单实例 / 命令行分发（双击 apk、桌面快捷方式启动）/ IPC
  */
 const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, shell, nativeImage, screen, globalShortcut } = require('electron');
@@ -59,7 +59,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 /**
  * 系统盘快满时，把 Chromium 自己的缓存（Cache / GPUCache / Local Storage …）
  * 挪到「安卓数据目录」所在的盘。
- * 默认这些缓存写在 %APPDATA%\apkstart 里 —— C 盘只剩几百 MB 时，连启动都可能失败，
+ * 默认这些缓存写在 %APPDATA%\apknative 里 —— C 盘只剩几百 MB 时，连启动都可能失败，
  * 而用户往往已经把安卓数据挪到别的盘了，缓存却还在 C 盘上挤。
  * 必须在 app ready 之前设置，之后改无效。
  */
@@ -109,7 +109,7 @@ process.on('exit', (code) => appLog(`process exit code=${code}`));
 
 /**
  * 完整版（内置运行时）自动接管：
- * 发行包里 ApkStart.exe 旁边带有 runtime/（emulator + platform-tools + AEHD + ARM 兼容镜像）。
+ * 发行包里 Apknative.exe 旁边带有 runtime/（emulator + platform-tools + AEHD + ARM 兼容镜像）。
  * 首次启动（settings.json 尚不存在）时直接把 runtime.dir 指向它并开启兼容模式，
  * 用户无需任何下载与设置，开箱即用。之后用户仍可在设置里改回在线版。
  */
@@ -171,7 +171,7 @@ function bootstrapBundledRuntime() {
     // 这只可能来自「解压了新版便携包、settings.json 还记着旧包路径」——
     // 实测后果很隐蔽：新包启动，实际跑的是上个版本的 emulator/镜像/快照，
     // 用户升级后仍然卡顿、方向参数还是旧的，甚至旧包一删就彻底起不来。
-    // 用户自己挑的目录（D:\ApkStartRuntime 之类）不会被这条规则误伤。
+    // 用户自己挑的目录（D:\ApknativeRuntime 之类）不会被这条规则误伤。
     const looksForeignBundle = /[\\/]resources[\\/]runtime$/i.test(current)
       && !path.resolve(current).toLowerCase().startsWith(path.resolve(exeDir).toLowerCase());
     if (looksForeignBundle && fs.existsSync(path.join(bundled, 'emulator', 'emulator.exe'))) {
@@ -187,7 +187,7 @@ function bootstrapBundledRuntime() {
     const sameTree = path.resolve(current).toLowerCase()
       .startsWith(path.resolve(exeDir).toLowerCase());
     const currentOk = fs.existsSync(currentExe) && sameTree;
-    // 用户自己挑的目录（不在 EXE 目录树里，例如 D:\ApkStartRuntime 或别的盘）
+    // 用户自己挑的目录（不在 EXE 目录树里，例如 D:\ApknativeRuntime 或别的盘）
     // 一律尊重：他可能就是为了省 C 盘空间、或让多个便携版共用一个运行时。
     // 旧版在这里无条件覆盖成 exe 旁边的 bundled runtime，表现就是
     // 「设置里改了运行时数据目录，结果还是下到旧目录 / AppData」（issue #23）。
@@ -357,7 +357,7 @@ function displaySettings() { return store.getSettings().display || {}; }
  * （`RoutineMiku.ApkStart.<包名>`，见 installer.createShortcut），而且快捷方式的
  * 图标是**那个应用自己的图标**。Windows 只有在「运行进程的 AUMID == 快捷方式的
  * AUMID」时，才会把正在运行的窗口和任务栏固定项合并成同一个按钮、并沿用快捷方式
- * 的图标。身份对不上就会出现「固定项是应用图标、任务栏上却另起一个 ApkStart 图标」。
+ * 的图标。身份对不上就会出现「固定项是应用图标、任务栏上却另起一个 Apknative 图标」。
  *
  * setAppUserModelId 官方建议只调一次；实践中对**之后创建**的窗口有效（VS Code 这类
  * 一个进程跑多个应用的壳层就是这么做的）。这里只在开窗口之前切，且全程 try/catch ——
@@ -667,8 +667,8 @@ async function openAppWindow(pkg, tip) {
   appWin.setState({
     // 需要重启换面板时，直接把「为什么慢」写在提示里，别让用户对着 40 秒空屏猜
     tip: willRestart
-      ? `Cambiando a modo ${land ? 'horizontal' : 'vertical'} para «${String(label).slice(0, 20)}» (reiniciando Android, ~40s, solo una vez)…` // 正在为《${String(label).slice(0, 20)}》切换到
-      : (tip || 'Iniciando entorno de Android…'),
+      ? `正在为《${String(label).slice(0, 20)}》切换到${land ? '横屏' : '竖屏'}（重启安卓环境，约 40 秒，只需一次）…`
+      : (tip || '正在启动安卓运行时…'),
     ready: false,
     landscape: land,
   });
@@ -700,7 +700,7 @@ async function toggleDisplayMode() {
 let deploying = false;
 async function autoDeploy({ force = false } = {}) {
   if (deploying || !store.getSettings().autoDeploy) return { ok: false, error: 'skipped' };
-  // 下载失败冷却：以前只要 checkEnv() 还缺组件，每次启动 ApkStart 都会重新
+  // 下载失败冷却：以前只要 checkEnv() 还缺组件，每次启动 Apknative 都会重新
   // 拉一遍 1.5GB 的运行时包，用户看到的就是「一直重复下载」。
   // 失败后记一个时间戳，30 分钟内不再自动重试；用户手动点「一键部署」时
   // force=true 可以立刻重试。成功或人为强制都清掉冷却。
@@ -744,28 +744,28 @@ async function autoDeploy({ force = false } = {}) {
     // 整包拿不到（没网 / 还没发过该资产 / 被限流）再逐个从官方源装。
     if (needEngine && store.getSettings().runtime.preferGithubRuntime !== false) {
       try {
-        progress({ message: 'Descargando entorno desde GitHub…' });
+        progress({ message: '正在从 GitHub 下载运行时…' });
         await runtime.provisioner.installRuntimePack(progress);
         const afterPack = await runtime.provisioner.checkEnv();
         if (afterPack.emulator.ok && afterPack.sysimg.ok) {
           succeeded = true;
           return { ok: true, source: 'github' };
         }
-        progress({ message: 'Paquete de entorno incompleto, completando desde la fuente oficial…' });
+        progress({ message: '运行时整包不完整，改用官方源补齐…' });
       } catch (e) {
-        progress({ message: `Entorno de GitHub no disponible (${e.message}), usando fuente oficial…` });
+        progress({ message: `GitHub 运行时不可用（${e.message}），改用官方源…` });
       }
     }
     if (!env.adb.ok) {
-      progress({ message: 'Preparando adb…' });
+      progress({ message: '正在准备 adb…' });
       await runtime.provisioner.installAdb(progress);
     }
     if (!env.emulator.ok) {
-      progress({ message: 'Preparando entorno de Android…' });
+      progress({ message: '正在准备 Android 运行时…' });
       await runtime.provisioner.installEmulator(progress);
     }
     if (!env.sysimg.ok) {
-      progress({ message: 'Preparando imagen del sistema Android…' });
+      progress({ message: '正在准备 Android 系统镜像…' });
       await runtime.provisioner.installSystemImage(progress);
     }
     const after = await runtime.provisioner.checkEnv();
@@ -849,9 +849,9 @@ async function enableWhpxFeatures() {
 }
 
 /** 商店版专用的手动引导文案：MSIX 包固定 mediumIL，提权通常拿不到 */
-const MSIX_ACCEL_HINT = 'La versión de Microsoft Store no puede solicitar elevación de privilegios por sí misma. Habilítala manualmente: ' // 商店版无法自行提权
-  + 'presiona Win+R → escribe optionalfeatures → activa «Plataforma de hipervisor de Windows» ' // 虚拟机监控程序平台
-  + '(HypervisorPlatform, requerida por WHPX), presiona Aceptar y reinicia el equipo.';
+const MSIX_ACCEL_HINT = '商店版无法自行提权。请手动开启一次：'
+  + '按 Win+R → 输入 optionalfeatures → 勾选「Windows 虚拟机监控程序平台」'
+  + '（HypervisorPlatform，WHPX 真正需要的那个），确定后重启电脑。';
 
 // ---------------- 主窗口 ----------------
 
@@ -902,7 +902,7 @@ function createWindow({ show = true } = {}) {
     if (quitting) return;
     e.preventDefault();
     mainWindow.hide();
-    notify('Apknative continúa ejecutándose en segundo plano', 'Haz clic en el icono de la bandeja para volver a abrir; clic derecho para salir.');
+    notify('Apknative 仍在后台运行', '点击托盘图标可重新打开；右键托盘可退出。');
   });
 
   if (IS_DEV) mainWindow.webContents.openDevTools({ mode: 'detach' });
@@ -910,7 +910,7 @@ function createWindow({ show = true } = {}) {
 }
 
 function showWindow() {
-  // 回到管理窗口 = 回到 ApkStart 自己的身份（不然任务栏会沿用上一个应用的图标）
+  // 回到管理窗口 = 回到 Apknative 自己的身份（不然任务栏会沿用上一个应用的图标）
   setAumid(APP_AUMID);
   if (!mainWindow) createWindow();
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -972,7 +972,7 @@ function openManual(payload = {}) {
         if (/^https?:\/\//i.test(url)) shell.openExternal(url);
       });
     }
-    manualWindow.setTitle(i18n.t('ApkStart 使用手册 · {title}', { title: i18n.t(target.title) }));
+    manualWindow.setTitle(i18n.t('Apknative 使用手册 · {title}', { title: i18n.t(target.title) }));
     manualWindow.loadFile(path.join(__dirname, 'ui', 'manual.html'), { hash: target.anchor });
     manualWindow.once('ready-to-show', () => {
       if (!manualWindow || manualWindow.isDestroyed()) return;
@@ -985,7 +985,7 @@ function openManual(payload = {}) {
   } catch (e) {
     appLog(`manual open failed: ${e && e.message}`);
     // 手册打不开也不能影响修复流程：至少给个能点的在线地址
-    shell.openExternal('https://github.com/RoutineMiku/apkstart#readme').catch(() => {});
+    shell.openExternal('https://github.com/Dreftian/Apknative#readme').catch(() => {});
   }
   return target;
 }
@@ -1050,7 +1050,7 @@ async function runAutodebug({ force = false } = {}) {
       if (fresh.length) {
         const text = fresh.map((i) => i.title).join('；');
         send('toast', { type: 'error', message: `自动检测发现新问题：${text}（设置 → 诊断与修复）` });
-        notify('自动检测发现新问题', `${text}。打开 ApkStart 的「设置 → 诊断与修复」可以一键处理。`);
+        notify('自动检测发现新问题', `${text}。打开 Apknative 的「设置 → 诊断与修复」可以一键处理。`);
         appLog(`autodebug new issues: ${fresh.map((i) => i.code).join(',')}`);
       }
     }
@@ -1125,7 +1125,7 @@ function buildTray() {
       ? ((store.getApp(currentAppPkg) || {}).label || currentAppPkg)
       : '';
     const menu = Menu.buildFromTemplate([
-      { label: i18n.t('打开 ApkStart'), click: () => showWindow() },
+      { label: i18n.t('打开 Apknative'), click: () => showWindow() },
       { label: i18n.t('使用手册'), click: () => openManual({ topic: 'overview', reason: 'tray' }) },
       { type: 'separator' },
       ...(apps.length
@@ -1173,7 +1173,7 @@ function buildTray() {
             const r = await dialog.showMessageBox(mainWindow || undefined, {
               type: 'question',
               title: i18n.t('发现新版本'),
-              message: i18n.t('ApkStart {tag} 已发布，当前版本 v{version}。现在更新吗？', {
+              message: i18n.t('Apknative {tag} 已发布，当前版本 v{version}。现在更新吗？', {
                 tag: info.tag,
                 version: app.getVersion(),
               }),
@@ -1184,7 +1184,7 @@ function buildTray() {
             });
             if (r.response === 0) runUpdate();
           } else if (info && !info.hasUpdate) {
-            notify('Ya está actualizado', `Apknative v${app.getVersion()}`);
+            notify('已是最新版本', `Apknative v${app.getVersion()}`);
           }
         },
       },
@@ -1200,7 +1200,7 @@ function buildTray() {
     ]);
     tray.setContextMenu(menu);
   };
-  tray.setToolTip(i18n.t('ApkStart — 安卓应用运行器'));
+  tray.setToolTip(i18n.t('Apknative — 安卓应用运行器'));
   // Windows 托盘的惯例是单击就打开主窗口（双击当然也可以）。
   // 之前只绑了 double-click，用户单击没反应，会以为托盘图标坏了。
   // 右键才出菜单，所以这里单击直接 showWindow 不会和菜单冲突。
@@ -1221,11 +1221,11 @@ async function runInstall(filePath) {
   // 同一个包正在装（用户连点了几次图标 / 拖了好几次）→ 只提示一次，别重复跑一遍安装
   if (installBusy) {
     if (installBusy === filePath) {
-      send('toast', { type: 'info', message: 'Este APK se está instalando, espera un momento…' });
-      return { ok: false, error: 'En proceso de instalación' };
+      send('toast', { type: 'info', message: '这个 APK 正在安装中，请稍等…' });
+      return { ok: false, error: '正在安装中' };
     }
-    send('toast', { type: 'info', message: 'Ya hay una tarea de instalación en curso, espera a que termine.' });
-    return { ok: false, error: 'Ya hay una instalación en curso' };
+    send('toast', { type: 'info', message: '已有安装任务在进行，请等它装完。' });
+    return { ok: false, error: '已有安装任务在进行' };
   }
   installBusy = filePath;
   send('install:start', { file: filePath });
@@ -1234,7 +1234,7 @@ async function runInstall(filePath) {
     send('install:done', result);
     // 新建的桌面图标要让资源管理器立刻刷新，否则用户会以为「没创建快捷方式」
     windowctl.refreshShell().catch(() => {});
-    notify('Instalación completada', `${result.app.label} instalada${result.app.shortcutPath ? ' y acceso directo creado en el escritorio' : ''}`);
+    notify('安装完成', `${result.app.label} 已安装${result.app.shortcutPath ? '，桌面快捷方式已创建' : ''}`);
     return result;
   } catch (e) {
     send('install:error', { message: e.message, file: filePath });
@@ -1245,7 +1245,7 @@ async function runInstall(filePath) {
       lastInstallErr = { msg: e.message, at: now };
       // 窗口在前台时用户已经看到界面里的提示，不必再弹系统通知
       if (!mainWindow || !mainWindow.isVisible() || mainWindow.isMinimized()) {
-        notify('Error de instalación', e.message.slice(0, 120));
+        notify('安装失败', e.message.slice(0, 120));
       }
     }
     throw e;
@@ -1259,27 +1259,27 @@ async function runInstall(filePath) {
  * 界面与托盘菜单共用这一条路径。
  */
 async function runUpdate() {
-  if (updateBusy) return { ok: false, error: 'Actualización en curso' };
+  if (updateBusy) return { ok: false, error: '正在更新中' };
   // 商店（MSIX）版不能自更新：安装目录 C:\Program Files\WindowsApps 是只读的，
   // 覆盖 exe 不仅会失败，还可能让包完整性校验失效、应用直接起不来。
   // 更新走 Microsoft Store（ms-windows-store: 协议）。
   if (store.STORE_BUILD) {
     shell.openExternal('ms-windows-store://downloadsandupdates').catch(() => {});
-    return { ok: false, error: 'Las actualizaciones de la versión de la Tienda son gestionadas por Microsoft Store', manual: true };
+    return { ok: false, error: '商店版更新由 Microsoft Store 负责，已打开商店的「下载和更新」', manual: true };
   }
   updateBusy = true;
   const sendProgress = (p) => send('update:progress', p);
   try {
     const info = updateInfo && updateInfo.hasUpdate ? updateInfo : await updater.check();
     updateInfo = info;
-    if (!info.hasUpdate) return { ok: false, error: 'Ya es la versión más reciente' };
+    if (!info.hasUpdate) return { ok: false, error: '已经是最新版本' };
     if (!info.asset) {
       shell.openExternal(info.htmlUrl || Updater.repoUrl()).catch(() => {});
-      return { ok: false, error: 'Esta versión no tiene un paquete de instalación directa, se abrió GitHub', manual: true };
+      return { ok: false, error: '该版本没有可直接安装的包，已打开 GitHub 发布页', manual: true };
     }
-    sendProgress({ stage: 'download', percent: 0, message: 'Preparando descarga…' });
+    sendProgress({ stage: 'download', percent: 0, message: '准备下载…' });
     const job = await updater.prepare(info);
-    sendProgress({ stage: 'apply', percent: 100, message: 'Reemplazando programa y reiniciando…' });
+    sendProgress({ stage: 'apply', percent: 100, message: '正在替换程序并重启…' });
     updater.apply(job);
     // 给界面一点时间显示「即将重启」，然后走正常退出流程（before-quit 会把模拟器窗口藏好）
     setTimeout(() => { quitting = true; app.quit(); }, 900);
@@ -1538,10 +1538,10 @@ async function launchOne(pkg) {
       runtime.provisioner.emulatorAccel().then((a) => {
         if (!a || a.ok) return;
         accelWarned = true;
-        notify('Ejecutando en modo de emulación por software (muy lento)', store.STORE_BUILD // 正在以软件模拟运行
-          ? 'Activa «Plataforma de hipervisor de Windows» y reinicia el equipo para aumentar la velocidad de 5 a 10 veces.'
-            + ' Configuración → Diagnóstico del sistema → Reparar abrirá la ventana directamente.'
-          : 'Configuración → Diagnóstico del sistema → Reparar permite activarlo con un clic (requiere permisos de administrador), luego reinicia el equipo.');
+        notify('正在以软件模拟运行（很慢）', store.STORE_BUILD
+          ? '开启「Windows 虚拟机监控程序平台」后重启一次，速度可提升 5~10 倍。'
+            + '设置 → 环境自检 → 修复 会直接打开该窗口。'
+          : '设置 → 环境自检 → 修复 可一键开启（需管理员授权），之后重启一次。');
       }).catch(() => {});
     }
     // 兜底：如果 early attach 没触发（比如嵌入模式），这里补一次。幂等，已收则无事。
@@ -1562,7 +1562,7 @@ async function launchOne(pkg) {
 /**
  * 容器有/无应用窗口时的后台任务开关。
  * 文件同步每 8 秒要遍历共享目录并走一次 adb find/stat，通知桥也在轮询；
- * 以前从 ApkStart 一启动就无条件开跑，哪怕一个 Android 应用都没打开。
+ * 以前从 Apknative 一启动就无条件开跑，哪怕一个 Android 应用都没打开。
  * 现在只在容器里真的有应用时才开，关掉最后一个窗口立刻停。
  */
 function onContainerActive(on) {
@@ -1692,7 +1692,7 @@ function registerIpc() {
           : null,
         shortcutExists: a.shortcutPath ? fs.existsSync(a.shortcutPath) : false,
       }))
-      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.lastLaunchAt || 0) - (a.lastLaunchAt || 0) || a.label.localeCompare(b.label, 'es'));
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.lastLaunchAt || 0) - (a.lastLaunchAt || 0) || a.label.localeCompare(b.label, 'zh'));
   });
 
   ipcMain.handle('apk:pick', async () => {
@@ -1719,7 +1719,7 @@ function registerIpc() {
    *
    * 以前根本没有这个入口：endApp 只在「应用窗口被关闭」时触发，而独立窗口模式下
    * 那个窗口是隐藏的、永远不会被关，所以应用一旦起来就关不掉，
-   * 用户只能退到托盘退出整个 ApkStart（连虚拟机一起没了）。
+   * 用户只能退到托盘退出整个 Apknative（连虚拟机一起没了）。
    */
   ipcMain.handle('app:stop', async (_e, pkg, opts = {}) => stopApp(pkg, opts));
 
@@ -2034,7 +2034,7 @@ function registerIpc() {
       // 导入即启用：用户特意导入的补丁，默认应该立刻生效
       const s = store.getSettings();
       store.saveSettings({ drivers: { state: { ...(s.drivers.state || {}), [out.driver.id]: true } } });
-      send('runtime:log', `Controlador importado: ${out.driver.name} v${out.driver.version}`);
+      send('runtime:log', `已导入驱动：${out.driver.name} v${out.driver.version}`);
     }
     return { ...out, overview: await driverOverview() };
   });
@@ -2123,14 +2123,20 @@ function registerIpc() {
       }
       accel = await runtime.provisioner.emulatorAccel().catch(() => ({ ok: false }));
       if (!accel.ok) {
+        // 商店版和安装版的补救路径完全不同，提示必须分开写：
+        //   - 商店（MSIX）版不能装内核驱动、也通常拿不到管理员授权 → 只能引导用户
+        //     自己去「启用或关闭 Windows 功能」里勾「Windows 虚拟机监控程序平台」；
+        //   - 安装版/便携版可以一键提权开启（失败还能退 AEHD 驱动）。
+        // 以前两种版本共用一句话，商店用户看到的是「建议安装 AEHD 驱动」——
+        // 而商店版根本装不了驱动，等于指了一条死路。
         issues.push(store.STORE_BUILD
           ? {
             code: 'accel',
             severity: 'error',
-            title: 'Se requiere activar «Plataforma de hipervisor de Windows»',
-            hint: 'Sin ella solo funcionará emulación por software lenta. '
+            title: '需要开启「Windows 虚拟机监控程序平台」',
+            hint: '没有它只能跑纯软件模拟，开机会慢到几分钟。'
               + MSIX_ACCEL_HINT
-              + ' (La versión de la Tienda requiere configurarlo manualmente y reiniciar).',
+              + '（商店版无法代你提权，需要你手动操作一次，之后重启。）',
             fix: 'virtualization',
           }
           : {
@@ -2146,33 +2152,33 @@ function registerIpc() {
       free = doctor.freeDiskMB(runtime.provisioner.paths().root);
       if (free && free < 8192) {
         issues.push({
-          code: 'disk', severity: free < 2048 ? 'error' : 'warn', title: 'Espacio en disco del entorno bajo',
-          hint: `En la unidad de «${runtime.provisioner.paths().root}» solo quedan ${free} MB.`, fix: 'disk',
+          code: 'disk', severity: free < 2048 ? 'error' : 'warn', title: '运行时磁盘空间紧张',
+          hint: `「${runtime.provisioner.paths().root}」所在盘仅剩 ${free} MB，运行时与镜像可能撑爆硬盘。`, fix: 'disk',
         });
       }
       const rtDir = runtime.provisioner.paths().root;
       if (!doctor.isAsciiPath(rtDir)) {
         issues.push({
-          code: 'pathRuntime', severity: 'warn', title: 'Ruta del entorno contiene caracteres especiales',
-          hint: 'Algunos componentes son sensibles a rutas con caracteres no ASCII. Se sugiere usar una ruta en inglés.', fix: 'path',
+          code: 'pathRuntime', severity: 'warn', title: '运行时目录含中文/特殊字符',
+          hint: '部分运行时组件对中文路径敏感，可能引发启动失败。建议改到纯英文目录。', fix: 'path',
         });
       }
       const env = await runtime.provisioner.checkEnv().catch(() => ({}));
       if (!env.adb || !env.adb.ok) {
-        issues.push({ code: 'adb', severity: 'error', title: 'Cadena de herramientas adb ausente', hint: 'No se puede conectar con el entorno de Android.', fix: 'deploy' });
+        issues.push({ code: 'adb', severity: 'error', title: 'adb 工具链缺失', hint: '无法连接安卓运行时。', fix: 'deploy' });
       }
       if (!env.emulator || !env.emulator.ok) {
-        issues.push({ code: 'emulator', severity: 'error', title: 'Motor de ejecución no instalado', hint: 'Se debe desplegar el motor de ejecución (~440MB).', fix: 'deploy' });
+        issues.push({ code: 'emulator', severity: 'error', title: '运行时引擎未安装', hint: '需要先部署运行时引擎（约 440MB）。', fix: 'deploy' });
       }
       if (!env.sysimg || !env.sysimg.ok) {
-        issues.push({ code: 'sysimg', severity: 'warn', title: 'Imagen del sistema no preparada', hint: 'Se debe descargar la imagen de Android (~1.5GB).', fix: 'deploy' });
+        issues.push({ code: 'sysimg', severity: 'warn', title: '系统镜像未就绪', hint: '需要先下载 Android 系统镜像（约 1.5GB）。', fix: 'deploy' });
       }
       // 残留锁文件：会让下一次启动被判定为「AVD 已被占用」而 FATAL
       const avdHome = runtime.provisioner.paths().avdHome;
       let locked = false;
       try { for (const f of fs.readdirSync(avdHome)) { if (/\.lock$/i.test(f)) { locked = true; break; } } } catch (_) { /* ignore */ }
       if (locked) {
-        issues.push({ code: 'lock', severity: 'warn', title: 'Archivo de bloqueo residual detectado', hint: 'Podría causar que el siguiente inicio considere el AVD como ocupado.', fix: 'lock' });
+        issues.push({ code: 'lock', severity: 'warn', title: '检测到上次残留的锁文件', hint: '可能导致下一次启动被判定为「AVD 已被占用」。', fix: 'lock' });
       }
     } catch (_) { /* 自检失败不阻断使用 */ }
     return { issues, accel, free };
@@ -2352,7 +2358,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('runtime:cleanup', async (_e, opts = {}) => {
-    // 明确两次确认：先给清单，用户确认后才真正删；且只清理 ApkStart 自己的运行时目录
+    // 明确两次确认：先给清单，用户确认后才真正删；且只清理 Apknative 自己的运行时目录
     const pass = { apply: false, aggressive: !!opts.aggressive, includeSnapshots: !!opts.includeSnapshots };
     if (!opts.apply) return runtime.cleanup(pass);
     const preview = await runtime.cleanup(pass);
@@ -2767,7 +2773,7 @@ function registerIpc() {
   });
 
   /**
-   * 一键卸载 ApkStart 本体：
+   * 一键卸载 Apknative 本体：
    * 1) 先取消 .apk 文件关联（避免卸载后双击 APK 指向已删除的程序）
    * 2) 安装版：启动 NSIS 卸载程序（它会自行请求管理员/确认），随后退出本程序
    * 3) 便携版（旁加载 / 免安装）：没有 uninstaller.exe，返回提示让用户手动删除程序与数据目录
@@ -2777,7 +2783,7 @@ function registerIpc() {
       try { await assoc.unregisterAssociation(); } catch (_) { /* 取消关联失败不影响卸载 */ }
       const exeDir = path.dirname(process.execPath);
       // 和 updater.flavor 用同一套识别规则：electron-builder 生成的是
-      // "Uninstall ApkStart.exe"，旧代码只找 "uninstaller.exe"，
+      // "Uninstall Apknative.exe"，旧代码只找 "uninstaller.exe"，
       // 导致安装版点「一键卸载」被误判成便携版、只弹提示不真卸载（issue #51）。
       const unName = findUninstaller(exeDir);
       if (!unName) {
@@ -3011,7 +3017,7 @@ if (!gotLock) {
     // 都会落到 "Electron" 上 —— 用户看到的就是「图标/名字是默认的那个」。
     // 注意这里是「当前进程」的身份，切到某个安卓应用时会换成那个应用自己的
     // AUMID（见 openAppWindow），否则任务栏固定项和正在运行的窗口对不上，
-    // 固定项显示的还是 ApkStart 的图标。
+    // 固定项显示的还是 Apknative 的图标。
     setAumid(APP_AUMID);
     runtime = new Runtime(APP_ROOT);
     // 启动即留一行痕迹：出问题时用户把 app.log 发过来就能看到版本与数据目录
@@ -3218,7 +3224,7 @@ if (!gotLock) {
     attachAgentEvents(winAgent);
 
     // 命令窗压制的「闸门」必须在模拟器进程创建之前打开。
-    // 旧实现是「等 ApkStart 起来 4 秒后再藏」，而模拟器在这之前就已经把
+    // 旧实现是「等 Apknative 起来 4 秒后再藏」，而模拟器在这之前就已经把
     // qemu 控制台窗口创建出来了 —— 用户看到的就是一次一闪而过的黑框。
     runtime.emulator.onBeforeSpawn = async () => {
       if (!winAgent) return;
@@ -3282,7 +3288,7 @@ if (!gotLock) {
       }
     }).catch(() => {});
 
-    // F11 全屏 / 窗口切换；全局快捷键只在 ApkStart 活着时有效
+    // F11 全屏 / 窗口切换；全局快捷键只在 Apknative 活着时有效
     try {
       globalShortcut.register('F11', () => { toggleDisplayMode(); });
     } catch (_) { /* ignore */ }
@@ -3306,7 +3312,7 @@ if (!gotLock) {
     }
 
     // 预热：像 WSA / 应用宝电脑版那样把安卓环境常驻。
-    // 打开 ApkStart 时就在后台把它引导好（窗口全程隐藏），之后点应用只剩一次 am start。
+    // 打开 Apknative 时就在后台把它引导好（窗口全程隐藏），之后点应用只剩一次 am start。
     // 只有「已经装过应用 + 有可用运行时」才预热，避免第一次使用/纯管理场景白占内存。
     const prewarmEnabled = store.getSettings().engine.prewarm !== false;
     if (prewarmEnabled && !args.launch && store.getApps().length > 0) {
@@ -3342,7 +3348,7 @@ if (!gotLock) {
     // 再并发下载解压只会让桌面更卡。真有应用要打开时 ensure() 自会准备。
     setTimeout(() => {
       autoDeploy().then((r) => {
-        if (r && r.ok) send('toast', { type: 'ok', message: 'El entorno se preparó automáticamente' });
+        if (r && r.ok) send('toast', { type: 'ok', message: '运行时已自动准备完成' });
       }).catch(() => {});
     }, 20000).unref?.();
 
@@ -3360,7 +3366,7 @@ if (!gotLock) {
         if (job) {
           resuming = true;
           appLog(`resuming pending update ${job.version} from cached payload`);
-          send('update:progress', { stage: 'apply', percent: 100, message: 'Completando actualización previa pendiente…' });
+          send('update:progress', { stage: 'apply', percent: 100, message: '正在完成上次未完成的更新…' });
           updater.apply(job);
           setTimeout(() => { quitting = true; app.quit(); }, 900);
         }
@@ -3459,7 +3465,7 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     // 正常关闭窗口时只隐藏到托盘（close 事件已拦截），
     // 走到这里说明是真正要退出，必须放行，否则进程会残留并占住单实例锁。
-    // 记一行：排查「应用窗口明明开着，ApkStart 却自己没了」时，这行能直接
+    // 记一行：排查「应用窗口明明开着，Apknative 却自己没了」时，这行能直接
     // 区分「所有窗口被收干净」和「进程被外部杀掉」。
     appLog(`window-all-closed quitting=${quitting}`);
     if (quitting) app.exit(0);
@@ -3501,7 +3507,7 @@ if (!gotLock) {
     // 退出前必须先让窗口代理把模拟器窗口「摘下 + 藏好」。这一步是异步的
     // （要等代理回包），所以第一次 before-quit 先拦下来，收尾完成再真正退出。
     // 少了这一步，宿主窗口一销毁，Windows 会把模拟器子窗口重挂到桌面并显示出来——
-    // 表现就是「关掉 ApkStart 之后，桌面上还留着一个 Android Emulator 黑窗」。
+    // 表现就是「关掉 Apknative 之后，桌面上还留着一个 Android Emulator 黑窗」。
     if (!quitReady) {
       e.preventDefault();
       quitReady = true;

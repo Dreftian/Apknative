@@ -233,7 +233,7 @@ class AppWindow {
       });
     });
     // 只在「应用窗口真正处于前台」且至少一项鼠标映射开启时装全局钩子；
-    // 失焦/关闭立即卸载，绝不让 ApkStart 在后台拖慢整个系统的鼠标。
+    // 失焦/关闭立即卸载，绝不让 Apknative 在后台拖慢整个系统的鼠标。
     this.win.on('focus', () => this._syncHook(true));
     this.win.on('blur', () => this._syncHook(false));
 
@@ -354,7 +354,7 @@ class AppWindow {
     // 标题必须在 show 之前设。
     // 代理进程是常驻的，里面缓存着「上次设过的标题」（_ourTitle）；新模拟器窗口
     // 一 show 出来就会先被套上那个旧标题 —— 切换应用时窗口会以**上一个应用的
-    // 名字**闪 0.5 秒，首次启动则先显示 "Android Emulator - apkstart:5554"。
+    // 名字**闪 0.5 秒，首次启动则先显示 "Android Emulator - apknative:5554"。
     // 以前的顺序是 show() → setTitle()，所以那半秒一定看得到。
     const title = this.state && this.state.label ? this.state.label : 'Apknative';
     await this.agent.setTitle(title).catch(() => {});
@@ -625,7 +625,7 @@ class AppWindow {
    *
    * 顺序很重要：必须先把模拟器窗口从宿主窗口上「摘下并藏好」，再销毁宿主。
    * 反过来的话 Windows 会把跨进程的子窗口重新挂到桌面、并保持它原来的可见状态，
-   * 用户桌面上就会凭空多出一个 "Android Emulator - apkstart5554" 的黑窗。
+   * 用户桌面上就会凭空多出一个 "Android Emulator - apknative5554" 的黑窗。
    */
   close({ keepApp = false } = {}) {
     if (!this.isOpen) return;

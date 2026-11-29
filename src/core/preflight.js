@@ -2,7 +2,7 @@
 /**
  * 本机体检 + 自动配置。
  *
- * 为什么需要它：ApkStart 装完之后能不能跑，取决于四件和软件无关的事 ——
+ * 为什么需要它：Apknative 装完之后能不能跑，取决于四件和软件无关的事 ——
  *   1. CPU 虚拟化（VT-x / AMD-V）在 BIOS 里有没有开；
  *   2. Windows 的「虚拟机监控程序平台 / Hyper-V」有没有开（WHPX 靠它）；
  *   3. 显卡能撑到什么程度（厂商、显存、驱动版本，能不能走硬件渲染）；
@@ -402,7 +402,7 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
       key: 'os-old',
       level: 'warn',
       title: `Windows 版本较旧（build ${build}）`,
-      detail: 'ApkStart 最低支持 Windows 10 2004（build 19041）。更旧的系统上 emulator 可能直接退出。',
+      detail: 'Apknative 最低支持 Windows 10 2004（build 19041）。更旧的系统上 emulator 可能直接退出。',
       action: null,
     });
   }
@@ -425,11 +425,11 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
   // 给这台机器生成一份驱动：以后每次开机都按它来，不用重复体检
   const vendor = gpu.vendor && gpu.vendor !== 'unknown' ? gpu.vendor : 'unknown';
   const driver = {
-    format: 'apkstart-driver/1',
+    format: 'apknative-driver/1',
     id: `auto-${vendor}-${build || 'x'}`.toLowerCase().replace(/[^a-z0-9._-]/g, '-'),
     name: `本机自动配置（${gpu.name || vendor}）`,
     version: '1.0.0',
-    author: 'ApkStart 体检',
+    author: 'Apknative 体检',
     description: `由「本机体检 · 自动配置」生成：${gpuRec.why}。${v.accelOk ? '硬件加速可用。' : '当前无硬件加速。'}`,
     priority: 5,
     match: {

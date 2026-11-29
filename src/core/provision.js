@@ -2,8 +2,8 @@
 /**
  * 运行时自举（Provisioning）
  *
- * ApkStart 不依赖任何第三方模拟器：adb、QEMU、系统镜像全部由自己下载/校验/管理。
- * 所有运行时文件都放在 %APPDATA%\apkstart\runtime 下，保证在任何安装位置都可写。
+ * Apknative 不依赖任何第三方模拟器：adb、QEMU、系统镜像全部由自己下载/校验/管理。
+ * 所有运行时文件都放在 %APPDATA%\apknative\runtime 下，保证在任何安装位置都可写。
  */
 const fs = require('fs');
 const path = require('path');
@@ -51,12 +51,12 @@ const SOURCES = {
   // 以前轻量版要从 dl.google.com 分别下 emulator / 系统镜像，国内网络经常
   // 卡在几十 KB/s 甚至直接 404；改成整包 + 本项目 GitHub 之后，下载源和更新源
   // 是同一个地方，出了问题也只需要在一个地方修。
-  ghReleaseApi: 'https://api.github.com/repos/RoutineMiku/apkstart/releases',
-  ghReleasePage: 'https://github.com/RoutineMiku/apkstart/releases',
-  // 同内容的 Gitee 镜像：国内直连 api.github.com 常常几十秒才响应，Gitee 一般几百毫秒。
-  // 两边都问一次，谁先给出「带运行时整包的最高版本」就用谁。
-  giteeReleaseApi: 'https://gitee.com/api/v5/repos/daily-miku/apkstart/releases',
-  giteeReleasePage: 'https://gitee.com/daily-miku/apkstart/releases',
+  ghReleaseApi: 'https://api.github.com/repos/Dreftian/Apknative/releases',
+  ghReleasePage: 'https://github.com/Dreftian/Apknative/releases',
+  // 本仓库没有 Gitee 镜像。留空表示只用 GitHub，避免把上游 ApkStart 的
+  // 运行时整包当成自己的下载下来。
+  giteeReleaseApi: '',
+  giteeReleasePage: '',
 };
 
 /**
@@ -127,7 +127,7 @@ function provisionDirWritable(dir) {
   let ok = false;
   try {
     fs.mkdirSync(dir, { recursive: true });
-    const probe = path.join(dir, `.apkstart-wtest-${process.pid}-${Date.now()}`);
+    const probe = path.join(dir, `.apknative-wtest-${process.pid}-${Date.now()}`);
     fs.writeFileSync(probe, 'x');
     fs.rmSync(probe, { force: true });
     ok = true;
@@ -257,7 +257,7 @@ class Provisioner {
     // 系统镜像放哪儿：**运行时目录优先**。
     // 之前的顺序是「用户数据目录优先」，后果是——用户把运行时目录改到 D 盘省 C 盘空间，
     // 1.4GB 的整包解到 D 盘以后，materializeImages 又把 3.3GB 的 system.img 展开回
-    // C://Users//...//AppData//Roaming//apkstart//system-images，C 盘照样被吃掉，而且
+    // C://Users//...//AppData//Roaming//apknative//system-images，C 盘照样被吃掉，而且
     // 同一套镜像在两处各存一份（实测 1.2GB + 3.3GB 并存）。
     // 现在：运行时目录里已经有 system-images（整包解压的产物）就用它；
     // 没有才回退到用户数据目录（老版本、单文件发行版都是这种布局）。
@@ -549,7 +549,7 @@ class Provisioner {
 
   /**
    * 解析「运行时整包」的下载地址。
-   * 资产名约定：ApkStart-runtime-<tag>.zip（由 .github/workflows/release.yml 产出，
+   * 资产名约定：Apknative-runtime-<tag>.zip（由 .github/workflows/release.yml 产出，
    * 内容就是 build/runtime 的那一套：emulator/ + platform-tools/ + aehd/ + system-images/）。
    * GitHub 与 Gitee 两边都扫一遍，取版本号最高的那个；找不到就抛错，让上层退回
    * Google 官方分组件下载。
@@ -562,7 +562,9 @@ class Provisioner {
     const pref = String(store.getSettings().runtime.sourcePreference || 'auto');
     const apis = [];
     if (pref !== 'gitee') apis.push({ api: SOURCES.ghReleaseApi, page: SOURCES.ghReleasePage, name: 'GitHub' });
-    if (pref !== 'github') apis.push({ api: SOURCES.giteeReleaseApi, page: SOURCES.giteeReleasePage, name: 'Gitee' });
+    if (SOURCES.giteeReleaseApi && pref !== 'github') {
+      apis.push({ api: SOURCES.giteeReleaseApi, page: SOURCES.giteeReleasePage, name: 'Gitee' });
+    }
 
     // 并发问两边；任何一个失败都不影响另一个
     const lists = await Promise.all(apis.map(async (a) => {
@@ -575,7 +577,7 @@ class Provisioner {
       if (!item.list) continue;
       for (const rel of item.list) {
         if (!rel || rel.draft) continue;
-        const hit = (rel.assets || []).find((x) => /^ApkStart-runtime-.*\.zip$/i.test(x.name || ''));
+        const hit = (rel.assets || []).find((x) => /^Apknative-runtime-.*\.zip$/i.test(x.name || ''));
         if (!hit) continue;
         cands.push({
           url: hit.browser_download_url || hit.url,

@@ -1,6 +1,6 @@
 'use strict';
 
-const api = window.apknative || window.apkstart;
+const api = window.apknative;
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -13,7 +13,7 @@ const state = {
   menuPkg: null,
 };
 
-/* ---------------- Utilidades ---------------- */
+/* ---------------- 工具 ---------------- */
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
@@ -35,11 +35,11 @@ function fmtSize(bytes) {
 function relTime(ts) {
   if (!ts) return '';
   const d = Date.now() - ts;
-  if (d < 60000) return 'hace un momento';
-  if (d < 3600000) return `hace ${Math.floor(d / 60000)} min`;
-  if (d < 86400000) return `hace ${Math.floor(d / 3600000)} h`;
-  if (d < 86400000 * 30) return `hace ${Math.floor(d / 86400000)} d`;
-  return new Date(ts).toLocaleDateString('es-419');
+  if (d < 60000) return '刚刚';
+  if (d < 3600000) return `${Math.floor(d / 60000)} 分钟前`;
+  if (d < 86400000) return `${Math.floor(d / 3600000)} 小时前`;
+  if (d < 86400000 * 30) return `${Math.floor(d / 86400000)} 天前`;
+  return new Date(ts).toLocaleDateString('zh-CN');
 }
 
 /**
@@ -158,8 +158,8 @@ function renderGrid() {
   if (!hasAny) {
     const s = state.status;
     $('emptyHint').textContent = s && s.adbOk === false
-      ? 'Primer uso: Abre Configuración (arriba a la derecha) → Entorno de ejecución → Completar en un clic, luego vuelve para instalar aplicaciones.'
-      : 'Consejo: Todas las aplicaciones comparten el mismo entorno Android, por lo que las siguientes aplicaciones se inician casi al instante.';
+      ? '首次使用：打开右上角设置 → 运行时 → 一键完成，再回来安装应用即可。'
+      : '提示：所有应用共享同一个 Android 运行时，所以第二个应用的启动几乎是瞬时的。';
     grid.innerHTML = '';
     return;
   }
@@ -170,7 +170,7 @@ function renderGrid() {
   grid.innerHTML = apps.map((a) => `
     <div class="card" data-pkg="${esc(a.package)}" title="${esc(a.label)} · ${esc(a.package)}">
       ${a.pinned ? '<span class="pin">★</span>' : ''}
-      ${a.running ? '<span class="badge-run" title="En ejecución"></span>' : ''}
+      ${a.running ? '<span class="badge-run" title="正在运行"></span>' : ''}
       <div class="icon">
         ${a.iconUrl
           ? `<img src="${esc(a.iconUrl)}" alt="" draggable="false" />`
@@ -181,18 +181,18 @@ function renderGrid() {
       <div class="open-hint">${a.running ? '切换到前台' : '打开'}</div>
     </div>
   `).join('') + `
-    <div class="card card-add" id="cardAdd" role="button" tabindex="0" title="Arrastra un archivo APK o haz clic para seleccionar">
+    <div class="card card-add" id="cardAdd" role="button" tabindex="0" title="拖入 APK 文件，或点击选择">
       <div class="add-plus" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"
              stroke-linecap="round"><path d="M12 6v12"/><path d="M6 12h12"/></svg>
       </div>
-      <div class="name">Agregar aplicación</div>
-      <div class="meta">Arrastra un APK para instalar</div>
+      <div class="name">添加应用</div>
+      <div class="meta">拖入 APK 即可安装</div>
     </div>
   `;
 }
 
-/* ---------------- Actualización de datos ---------------- */
+/* ---------------- 数据刷新 ---------------- */
 
 async function refreshApps() {
   try {
@@ -206,7 +206,7 @@ async function refreshApps() {
 
 function updateStats() {
   const n = state.apps.length;
-  $('statusStats').textContent = n ? `${n} ${n === 1 ? 'aplicación' : 'aplicaciones'}` : 'Sin aplicaciones';
+  $('statusStats').textContent = n ? `${n} 个应用` : '暂无应用';
 }
 
 async function refreshStatus() {
@@ -219,51 +219,51 @@ async function refreshStatus() {
 
     if (!s.adbOk) {
       dot.className = 'dot err';
-      text.textContent = 'Entorno de ejecución no desplegado — Abre Configuración → Entorno de ejecución para completar en un clic';
-      tag.textContent = 'Requiere despliegue';
+      text.textContent = '运行时未部署 —— 打开设置 → 运行时，一键完成';
+      tag.textContent = '需要部署';
       tag.className = 'brand-tag';
     } else if (s.deviceOnline) {
       dot.className = 'dot ok';
-      text.textContent = `Entorno listo · Android ${s.android || '?'}${s.freeform ? ' · Ventanas libres activadas' : ''}`;
+      text.textContent = `运行时已就绪 · Android ${s.android || '?'}${s.freeform ? ' · 独立窗口已启用' : ''}`;
       tag.textContent = `Android ${s.android || ''}`.trim();
       tag.className = 'brand-tag ok';
     } else if (s.phase === 'booting' || s.vmStarting) {
       dot.className = 'dot warn';
-      text.textContent = 'Iniciando Android…';
-      tag.textContent = 'Iniciando';
+      text.textContent = '正在引导 Android…';
+      tag.textContent = '引导中';
       tag.className = 'brand-tag';
     } else if (s.needsSetup === 'accel') {
       dot.className = 'dot warn';
       // 说清「怎么修」而不是只说「没开」——这句是状态条上最容易被看到的位置
-      text.textContent = 'Sin aceleración por hardware: ejecutando en emulación por software (lento). Haz clic en Autodiagnóstico abajo para corregir';
-      tag.textContent = 'Emulación por software';
+      text.textContent = '未启用硬件加速：已回退软件模拟（很慢）。点右下角「环境自检 → 修复」开启';
+      tag.textContent = '软件模拟';
       tag.className = 'brand-tag';
     } else if (s.needsSetup === 'sysimg') {
       dot.className = 'dot err';
-      text.textContent = 'Falta la imagen de sistema genérica Android 14 — Descárgala en Configuración → Entorno (aprox. 1.5 GB, una sola vez)';
-      tag.textContent = 'Descargar imagen';
+      text.textContent = '缺少 Android 14 通用系统镜像 —— 设置 → 运行时里下载（约 1.5GB，只下一次）';
+      tag.textContent = '待下载镜像';
       tag.className = 'brand-tag';
     } else if (s.needsSetup === 'emulator') {
       dot.className = 'dot err';
-      text.textContent = 'Motor de ejecución no instalado — Abre Configuración → Entorno para completar en un clic';
-      tag.textContent = 'Requiere despliegue';
+      text.textContent = '运行时引擎未安装 —— 打开设置 → 运行时一键完成';
+      tag.textContent = '需要部署';
       tag.className = 'brand-tag';
     } else if (s.needsSetup === 'boot') {
       dot.className = 'dot warn';
-      text.textContent = 'Entorno listo — Instalar un APK o hacer doble clic en un acceso directo iniciará el sistema automáticamente';
-      tag.textContent = 'Listo para iniciar';
+      text.textContent = '运行时已就绪 —— 安装 APK 或双击桌面图标会自动开机';
+      tag.textContent = '待开机';
       tag.className = 'brand-tag';
     } else if (s.installing) {
       dot.className = 'dot warn';
-      text.textContent = 'Instalador en ejecución — Completa la instalación en la ventana de la máquina virtual';
-      tag.textContent = 'Instalando';
+      text.textContent = '安装程序运行中 —— 请在虚拟机窗口里完成安装';
+      tag.textContent = '安装中';
       tag.className = 'brand-tag';
     } else {
       dot.className = 'dot';
       text.textContent = s.installed
-        ? 'Entorno en espera (se iniciará automáticamente al instalar o abrir apps)'
-        : 'El sistema Android aún no está instalado — Abre Configuración → Entorno de ejecución';
-      tag.textContent = s.installed ? 'En espera' : 'Por instalar';
+        ? '运行时待机（安装或打开应用时会自动拉起）'
+        : '运行时尚未安装 Android 系统 —— 打开设置 → 运行时继续';
+      tag.textContent = s.installed ? '待机' : '待安装';
       tag.className = 'brand-tag';
     }
     $('statusDevice').textContent = s.deviceOnline ? (s.serial || '') : '';
@@ -276,21 +276,21 @@ async function refreshStatus() {
       netEl.hidden = !show;
       if (netSep) netSep.hidden = !show;
       if (show) {
-        netEl.textContent = s.network.ok ? `Red conectada ${s.network.ip || ''}`.trim() : 'Sin conexión de red en VM';
+        netEl.textContent = s.network.ok ? `网络正常 ${s.network.ip || ''}`.trim() : '虚拟机未联网';
         netEl.className = 'status-item status-net ' + (s.network.ok ? 'ok' : 'warn');
         netEl.title = s.network.ok
-          ? 'La máquina virtual Android tiene acceso a la red; las apps en línea funcionarán normalmente'
-          : 'La máquina virtual Android no tiene conexión a red. Puedes ir a Configuración → Reparar red';
+          ? '安卓虚拟机已联网，联网类应用可以正常加载'
+          : '安卓虚拟机没有网络，联网页面会一直是空白/报错。可在「设置 → 修复网络」处理';
       }
     }
 
     renderSetup(s);
   } catch (e) {
-    $('statusText').textContent = `Error al verificar estado: ${e.message}`;
+    $('statusText').textContent = `状态检查失败：${e.message}`;
   }
 }
 
-/* ---------------- Despliegue del entorno (fijo en Configuración) ---------------- */
+/* ---------------- 运行时部署（固定在设置里） ---------------- */
 
 /**
  * 运行时/部署/自检面板现在都收在「设置」里，主界面只留已安装应用。
@@ -338,15 +338,15 @@ function renderSetup(s) {
   if (stateText) {
     const missing = [];
     if (!adbDone) missing.push('adb');
-    if (!emuDone0) missing.push('motor');
-    if (!imgDone0) missing.push('imagen de sistema');
+    if (!emuDone0) missing.push('引擎');
+    if (!imgDone0) missing.push('系统镜像');
     stateText.textContent = s.deviceOnline
-      ? `Listo · Android ${s.android || ''}`
+      ? `已就绪 · Android ${s.android || ''}`
       : s.phase === 'booting' || s.vmStarting
-        ? 'Iniciando Android…'
+        ? '正在引导 Android…'
         : allDone0
-          ? 'Componentes completos · En espera de inicio (se iniciará automáticamente al abrir apps)'
-          : `Falta ${missing.join(', ')}${accelOk ? '' : ' (sin aceleración por hardware, emulación por software)'}`;
+          ? '组件齐全 · 待开机（打开应用时自动拉起）'
+          : `缺少 ${missing.join('、')}${accelOk ? '' : '（无硬件加速，将回退软件模拟）'}`;
     stateText.title = s.autoProfile || accel.note || hv.note || '';
   }
 
@@ -359,39 +359,39 @@ function renderSetup(s) {
   // 且首次启动会在后台自动跑，用户不需要逐步点击。
   const allDone = !!(env.adb && env.adb.ok) && emuDone && imgDone;
   const left = [];
-  if (!(env.adb && env.adb.ok)) left.push('herramientas adb');
-  if (!emuDone) left.push('entorno Android');
-  if (!imgDone) left.push('imagen de sistema');
+  if (!(env.adb && env.adb.ok)) left.push('adb 工具链');
+  if (!emuDone) left.push('Android 运行时');
+  if (!imgDone) left.push('系统镜像');
   const step = {
     key: 'all',
     index: 1,
-    title: allDone ? 'Todo listo' : 'Completar en un clic',
-    tag: allDone ? 'Completado' : 'Automático',
+    title: allDone ? '一切就绪' : '一键完成',
+    tag: allDone ? '已自动完成' : '自动',
     done: allDone,
     busy: !!busy,
     desc: s.deviceOnline
-      ? `Android ${s.android || ''} listo · Las ventanas de las apps se adaptarán automáticamente a la pantalla`
+      ? `Android ${s.android || ''} 已就绪 · 应用窗口会按屏幕自动适配`
       : booting
-        ? 'Iniciando Android…'
+        ? '正在引导 Android…'
         : allDone
-          ? 'Componentes completos. Haz doble clic en cualquier APK o acceso directo para iniciar automáticamente'
-          : `Falta ${left.join(', ')}; haz clic en «Completar en un clic» abajo para instalar todo en segundo plano e iniciar automáticamente`,
+          ? '组件齐全，双击任意 APK 或桌面图标即会自动开机'
+          : `还差 ${left.join('、')}；点下面「一键完成」，会在后台一次装好并自动开机`,
     actions: s.deviceOnline
-      ? '<button class="btn ghost sm" data-act="vmStop">Detener entorno</button>'
+      ? '<button class="btn ghost sm" data-act="vmStop">停止运行时</button>'
       : '',
   };
 
   $('setupSteps').innerHTML = stepRow(step);
   $('btnDeployAll').disabled = !!busy;
-  $('btnDeployAll').textContent = busy ? 'Preparando…' : (allDone ? 'Completado · Clic para verificar' : 'Completar en un clic');
+  $('btnDeployAll').textContent = busy ? '准备中…' : (allDone ? '已完成 · 点此复查' : '一键完成');
   // 「上次为什么没起来」优先显示落盘的失败记录：进程重启后内存里的 diagnosis 是空的，
   // 只显示 autoProfile 会让用户完全看不出原因（issue #20/#25 的报告就是这样）。
   const lf = s.lastFailure;
   const lastMsg = (lf && lf.diagnosis && lf.diagnosis.title)
-    ? `Último fallo de inicio: ${lf.diagnosis.title}`
-    : (s.diagnosis ? `Último autodiagnóstico: ${s.diagnosis.title}` : '');
+    ? `上次启动失败：${lf.diagnosis.title}`
+    : (s.diagnosis ? `上次启动自动诊断：${s.diagnosis.title}` : '');
   $('setupNote').textContent = lastMsg
-    || s.autoProfile || 'Totalmente automático: sin selección de imágenes manual ni ajustes complejos';
+    || s.autoProfile || '全自动：无需选择镜像、无需启用加速、无需调内存';
 }
 
 function store_getDiskSize() {
@@ -433,18 +433,18 @@ async function deployAll() {
     // 用户点「一键部署」属于明确的手动重试，绕过失败冷却
     const r = await api.autoDeploy({ force: true });
     if (!r || !r.ok) {
-      toast({ title: 'Error de preparación', body: (r && r.error) || 'Verifica tu red y vuelve a intentarlo', type: 'error', sticky: true });
+      toast({ title: '准备失败', body: (r && r.error) || '请检查网络后重试', type: 'error', sticky: true });
       return;
     }
     await refreshStatus();
-    toast({ title: 'Componentes listos, iniciando automáticamente…', body: 'La primera vez tarda aprox. 1-3 minutos, luego solo unos segundos.', type: 'info' });
+    toast({ title: '组件已就绪，正在自动开机…', body: '首次约 1-3 分钟，之后几秒即可。', type: 'info' });
     const started = await api.runtimeStart();
     await refreshStatus();
     toast(started && started.ok
-      ? { title: 'Entorno de ejecución listo', body: 'Ahora puedes arrastrar un APK a la ventana o hacer doble clic en el escritorio.', type: 'ok' }
-      : { title: 'Inicio no completado', body: (started && started.error) || 'Exporta el informe de diagnóstico para ver el motivo', type: 'error', sticky: true });
+      ? { title: '运行时已就绪', body: '现在把 APK 拖进窗口，或双击桌面图标即可。', type: 'ok' }
+      : { title: '开机未完成', body: (started && started.error) || '请导出诊断报告查看原因', type: 'error', sticky: true });
   } catch (e) {
-    toast({ title: 'Error de preparación', body: e.message, type: 'error', sticky: true });
+    toast({ title: '准备失败', body: e.message, type: 'error', sticky: true });
   } finally {
     setStepBusy('all', false);
     await refreshStatus();
@@ -453,7 +453,7 @@ async function deployAll() {
 }
 
 async function runStep(key) {
-  if (state.setupBusy) return { ok: false, error: 'Ya hay una tarea de despliegue en curso' };
+  if (state.setupBusy) return { ok: false, error: '已有部署任务进行中' };
   setStepBusy(key, true);
   let r;
   try {
@@ -462,18 +462,18 @@ async function runStep(key) {
     else if (key === 'sysimg') r = await api.installSysimg();
     else if (key === 'accel') {
       const t = toast({
-        title: 'Instalando controlador de aceleración por hardware…',
-        body: 'Haz clic en «Sí» en la ventana de confirmación',
+        title: '正在安装硬件加速驱动…',
+        body: '请在弹出的是否允许窗口点「是」',
         sticky: true,
         spinner: true,
       });
       r = await api.enableAccel();
-      if (r.ok) t.update({ title: 'Aceleración por hardware habilitada', type: 'ok' });
-      else t.update({ title: 'Aceleración no habilitada', body: r.error, type: 'error', sticky: true });
+      if (r.ok) t.update({ title: '硬件加速已启用', type: 'ok' });
+      else t.update({ title: '加速未启用', body: r.error, type: 'error', sticky: true });
     } else if (key === 'qemu') r = await api.installQemu();
     else if (key === 'iso') r = await api.downloadIso();
     else if (key === 'disk') r = await api.createDisk(store_getDiskSize());
-    else r = { ok: false, error: 'Paso desconocido' };
+    else r = { ok: false, error: '未知步骤' };
   } catch (e) {
     r = { ok: false, error: e.message };
   }
@@ -485,12 +485,12 @@ async function runStep(key) {
 async function startInstall() {
   const r = await api.startInstaller();
   if (!r.ok) {
-    toast({ title: 'No se pudo iniciar el entorno de instalación', body: r.error, type: 'error', sticky: true });
+    toast({ title: '无法启动安装环境', body: r.error, type: 'error', sticky: true });
     return;
   }
   $('setupGuide').hidden = false;
   $('setupGuide').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  toast({ title: 'Ventana de máquina virtual abierta', body: 'Sigue los 6 pasos a continuación; al terminar haz clic en «Instalación completada».', type: 'ok', sticky: true });
+  toast({ title: '虚拟机窗口已打开', body: '按下方 6 步完成安装；装好后点「我已安装完成」。', type: 'ok', sticky: true });
 }
 
 async function markInstalled() {
@@ -498,18 +498,18 @@ async function markInstalled() {
   await api.runtimeStop();
   $('setupGuide').hidden = true;
   await refreshStatus();
-  toast({ title: 'Instalación completada, entorno activo', body: 'Ahora puedes arrastrar directamente archivos APK para instalarlos.', type: 'ok' });
+  toast({ title: '安装完成，运行时已接管', body: '现在可以直接把 APK 拖进来安装了。', type: 'ok' });
 }
 
 
 
-/* ---------------- Instalación ---------------- */
+/* ---------------- 安装 ---------------- */
 
 /** 把安装失败翻译成「下一步该做什么」，只对最常见的几种做提示，其它原样显示 */
 function friendlyInstallErrorText(msg) {
-  const s = String(msg || 'Error desconocido');
+  const s = String(msg || '未知错误');
   if (/INSUFFICIENT_STORAGE|not enough space|空间不足|ENOSPC/i.test(s)) {
-    return `${s}\nEspacio insuficiente en la partición de datos de Android: Configuración → Rendimiento y recursos → aumenta la partición y haz clic en «Expandir ahora».`;
+    return `${s}\n安卓数据分区不够用：设置 → 性能与资源占用 → 安卓数据分区调大后点「立即扩容」。`;
   }
   // 只有真正失败才走到这里：切换镜像是「进行中」的进度提示（install:progress），
   // 绝不能在红色失败横幅里再说「正在重试」——那会让用户以为还在处理，其实是真的失败了。
@@ -519,11 +519,12 @@ function friendlyInstallErrorText(msg) {
       : `${s}\n这个包只有 ARM 库。程序会自动切到兼容镜像重装一次，请留意后续提示。`;
   }
   if (/INSTALL_FAILED_ALREADY_EXISTS|signatures do not match/i.test(s)) {
-    return `${s}\nMismo paquete con diferente firma. Haz clic derecho en la tarjeta para «Desinstalar» antes de reinstalar.`;
+    return `${s}\n同包名但签名不同（常见于从别的渠道装过）。在应用卡片右键「卸载」后再装。`;
   }
-  if (/INSTALL_FAILED_VERSION_DOWNGRADE/i.test(s)) return `${s}\nLa versión instalada es superior. Desinstala la aplicación antes de volver a instalarla.`;
+  if (/INSTALL_FAILED_VERSION_DOWNGRADE/i.test(s)) return `${s}\n已装版本更高，先在右键菜单里卸载再装。`;
   if (/ERR_FS_FILE_TOO_LARGE|greater than possible Buffer|Cannot allocate|ENOMEM|out of memory/i.test(s)) {
-    return `${s}\nEl paquete es demasiado grande o la memoria es insuficiente. Verifica el espacio y memoria disponibles. Si persiste, mueve el archivo APK a una ruta corta en inglés (ej. D:\\a.apk).`;
+    return `${s}\n这个安装包过大或内存不足，解析被系统拒绝了。请确认磁盘与内存充足后重试；`
+      + '仍失败请把安装包路径换成纯英文短路径（如 D:\\a.apk）。';
   }
   return s;
 }
@@ -536,7 +537,7 @@ let installToast = null;
 async function installFiles(paths) {
   if (!paths || !paths.length) return;
   if (state.installing) {
-    toast({ title: 'Ya hay una tarea de instalación en curso', body: 'Espera a que finalice la instalación actual para continuar.' });
+    toast({ title: '已有安装任务在进行', body: '请等当前应用装完再继续。' });
     return;
   }
   state.installing = true;
@@ -545,21 +546,21 @@ async function installFiles(paths) {
 
   for (const p of paths) {
     const name = p.split(/[\\/]/).pop();
-    const t = toast({ title: `Instalando ${name}`, body: 'Analizando APK…', progress: 8, sticky: true, spinner: true });
+    const t = toast({ title: `正在安装 ${name}`, body: '解析 APK…', progress: 8, sticky: true, spinner: true });
     installToast = t;
     let off = () => {};
     try {
       off = api.on('install:progress', (pr) => {
         const base = { parse: 12, 'parse-done': 24, runtime: 38, install: 62, shortcut: 88, done: 100 }[pr.stage] || 50;
         const pct = pr.percent != null ? Math.min(60, Math.round((pr.percent / 100) * 60)) : base;
-        t.update({ title: pr.meta ? `Instalando ${pr.meta.label}` : `Instalando ${name}`, body: pr.message, progress: pct });
+        t.update({ title: pr.meta ? `正在安装 ${pr.meta.label}` : `正在安装 ${name}`, body: pr.message, progress: pct });
       });
       const r = await api.installApk(p);
-      t.update({ title: `${r.app.label} instalada`, body: r.app.shortcutPath ? 'Acceso directo en el escritorio creado. Haz doble clic para abrir.' : 'Puedes hacer clic derecho en la tarjeta para crear un acceso directo.', progress: 100, type: 'ok' });
+      t.update({ title: `${r.app.label} 已安装`, body: r.app.shortcutPath ? '桌面快捷方式已创建，双击即可直接打开。' : '可在应用卡片右键创建桌面快捷方式。', progress: 100, type: 'ok' });
       t.el.querySelector('.spinner')?.remove();
       setTimeout(t.dismiss, 3600);
       if (r.warnings && r.warnings.length) {
-        toast({ title: `Aviso de compatibilidad para ${r.app.label}`, body: r.warnings.join(' '), type: 'error', sticky: false });
+        toast({ title: `${r.app.label} 兼容性提示`, body: r.warnings.join(' '), type: 'error', sticky: false });
       }
       ok++;
     } catch (e) {
@@ -581,26 +582,26 @@ async function installFiles(paths) {
   if (ok && !failed) $('search').value = '';
 }
 
-/* ---------------- Operaciones de aplicaciones ---------------- */
+/* ---------------- 应用操作 ---------------- */
 
 async function launchApp(pkg) {
   const app = state.apps.find((a) => a.package === pkg);
   state.launchPkg = pkg;
   const t = toast({
-    title: `Abriendo ${app ? app.label : pkg}`,
-    body: 'El primer inicio requiere precalentar el entorno, espera un momento…',
+    title: `正在打开 ${app ? app.label : pkg}`,
+    body: '首次启动需要预热运行时，请稍候…',
     sticky: true,
     spinner: true,
   });
   const r = await api.launch(pkg);
   if (r.ok) {
     // 应用有自己的窗口，主界面自动收起；这里只留一句提示，然后隐藏窗口
-    t.update({ title: 'Iniciada', body: 'La aplicación se está ejecutando en una ventana independiente (puedes rotar la pantalla arriba).', type: 'ok' });
+    t.update({ title: '已启动', body: '应用正在独立窗口中运行（顶部可旋转屏幕）。', type: 'ok' });
     setTimeout(t.dismiss, 1600);
     setTimeout(() => api.winHide(), 900);
     setTimeout(refreshApps, 1200);
   } else {
-    t.update({ title: 'Error al iniciar', body: r.error, type: 'error' });
+    t.update({ title: '启动失败', body: r.error, type: 'error' });
     setTimeout(t.dismiss, 6000);
   }
 }
@@ -608,44 +609,44 @@ async function launchApp(pkg) {
 async function createShortcut(pkg) {
   try {
     const r = await api.createShortcut(pkg);
-    toast({ title: 'Acceso directo en el escritorio creado', body: r.path, type: 'ok' });
+    toast({ title: '桌面快捷方式已创建', body: r.path, type: 'ok' });
     refreshApps();
   } catch (e) {
-    toast({ title: 'Error al crear acceso directo', body: e.message, type: 'error' });
+    toast({ title: '创建快捷方式失败', body: e.message, type: 'error' });
   }
 }
 
 async function uninstall(pkg) {
   const app = state.apps.find((a) => a.package === pkg);
   if (!app) return;
-  const ok = window.confirm(`¿Seguro que deseas desinstalar «${app.label}»?\n\nSe borrarán los datos de la aplicación y su acceso directo del escritorio.`);
+  const ok = window.confirm(`确定卸载「${app.label}」？\n\n应用数据会一并被清除，桌面快捷方式也会被删除。`);
   if (!ok) return;
   try {
     await api.uninstall(pkg);
-    toast({ title: 'Desinstalada', body: app.label, type: 'ok' });
+    toast({ title: '已卸载', body: app.label, type: 'ok' });
     refreshApps();
   } catch (e) {
-    toast({ title: 'Error al desinstalar', body: e.message, type: 'error' });
+    toast({ title: '卸载失败', body: e.message, type: 'error' });
   }
 }
 
-/* ---------------- Menú contextual ---------------- */
+/* ---------------- 右键菜单 ---------------- */
 
 const MENU_ITEMS = [
-  { key: 'open', label: 'Abrir aplicación', kbd: 'Enter' },
+  { key: 'open', label: '打开应用', kbd: 'Enter' },
   // 只在应用真的在运行时才出现（见 showMenu 里的过滤）。
   // 以前完全没有这一项，独立窗口模式下又没有可点的关闭按钮，
-  // 应用一起来就关不掉，只能退到托盘退出整个 ApkStart。
+  // 应用一起来就关不掉，只能退到托盘退出整个 Apknative。
   { key: 'stop', label: '关闭应用', onlyRunning: true },
   { key: 'shortcut', label: '创建桌面快捷方式' },
   { key: 'orientation', label: '横屏 / 竖屏' },
   { key: 'pin', label: '固定到顶部' },
   { key: 'keymap', label: '按键映射…' },
   { divider: true },
-  { key: 'reveal', label: 'Mostrar archivo APK' },
-  { key: 'clear', label: 'Borrar datos de la aplicación' },
+  { key: 'reveal', label: '打开 APK 所在位置' },
+  { key: 'clear', label: '清除应用数据' },
   { divider: true },
-  { key: 'uninstall', label: 'Desinstalar', danger: true },
+  { key: 'uninstall', label: '卸载', danger: true },
 ];
 
 function showMenu(x, y, pkg) {
@@ -687,12 +688,12 @@ async function handleMenu(act) {
       try {
         const r = await api.stop(pkg);
         if (r && r.ok) {
-          toast({ title: 'Cerrada', body: app.label, type: 'ok' });
+          toast({ title: '已关闭', body: app.label, type: 'ok' });
         } else {
-          toast({ title: 'Error al cerrar', body: (r && r.error) || 'Error desconocido', type: 'error' });
+          toast({ title: '关闭失败', body: (r && r.error) || '未知错误', type: 'error' });
         }
       } catch (e) {
-        toast({ title: 'Error al cerrar', body: e.message, type: 'error' });
+        toast({ title: '关闭失败', body: e.message, type: 'error' });
       }
       return refreshApps();
     }
@@ -719,12 +720,12 @@ async function handleMenu(act) {
     case 'keymap': return showKeymapPicker(pkg, app.label);
     case 'reveal': return api.revealApk(pkg);
     case 'clear': {
-      if (!window.confirm(`¿Borrar todos los datos de «${app.label}»? Esta acción no se puede deshacer.`)) return;
+      if (!window.confirm(`清除「${app.label}」的全部数据？此操作不可撤销。`)) return;
       try {
         await api.clearData(pkg);
-        toast({ title: 'Datos borrados', body: app.label, type: 'ok' });
+        toast({ title: '数据已清除', body: app.label, type: 'ok' });
       } catch (e) {
-        toast({ title: 'Error al borrar', body: e.message, type: 'error' });
+        toast({ title: '清除失败', body: e.message, type: 'error' });
       }
       return;
     }
@@ -743,30 +744,30 @@ async function showKeymapPicker(pkg, label) {
     const current = await api.keymap.getMap(pkg);
     const hasCurrent = current && current.length > 0;
     const lines = presets.map((p, i) => `${i + 1}. ${p.label} — ${p.desc}`);
-    if (hasCurrent) lines.unshift('0. Limpiar mapeo actual');
-    const msg = `Seleccionar preset de mapeo de teclas para «${label}»:\n\n${lines.join('\n')}\n\nIngresa el número:`;
+    if (hasCurrent) lines.unshift('0. 清除当前映射');
+    const msg = `为「${label}」选择按键映射预设：\n\n${lines.join('\n')}\n\n输入编号：`;
     const input = window.prompt(msg, hasCurrent ? '0' : '1');
     if (input === null) return; // 取消
     const idx = parseInt(input, 10);
     if (hasCurrent && idx === 0) {
       await api.keymap.setMap(pkg, []);
-      toast({ title: 'Mapeo de teclas eliminado', body: label, type: 'ok' });
+      toast({ title: '已清除按键映射', body: label, type: 'ok' });
       return;
     }
     const presetIdx = hasCurrent ? idx - 1 : idx;
     if (presetIdx < 1 || presetIdx > presets.length) {
-      toast({ title: 'Número no válido', type: 'error' });
+      toast({ title: '无效编号', type: 'error' });
       return;
     }
     const chosen = presets[presetIdx - 1];
     await api.keymap.applyPreset(pkg, chosen.id);
-    toast({ title: `«${chosen.label}» aplicado`, body: `${label} · El teclado ahora controla la app`, type: 'ok' });
+    toast({ title: `已套用「${chosen.label}」`, body: `${label} · 打开应用后键盘即可操控`, type: 'ok' });
   } catch (e) {
-    toast({ title: 'Error al configurar mapeo de teclas', body: e.message, type: 'error' });
+    toast({ title: '按键映射设置失败', body: e.message, type: 'error' });
   }
 }
 
-/* ---------------- Configuración ---------------- */
+/* ---------------- 设置 ---------------- */
 
 // ---------------- 安卓系统设置 ----------------
 
@@ -775,14 +776,14 @@ let volumeTimer = null;
 async function refreshAndroid() {
   const el = $('androidStatus');
   if (!el) return;
-  el.textContent = 'Leyendo…';
+  el.textContent = '读取中…';
   const r = await api.android.status().catch(() => null);
   if (!r || !r.ok) {
-    el.textContent = r && r.error ? `Entorno no listo (${String(r.error).slice(0, 36)})` : 'Entorno no iniciado';
+    el.textContent = r && r.error ? `运行时未就绪（${String(r.error).slice(0, 36)}）` : '运行时未启动';
     return;
   }
-  el.textContent = `Android ${r.sdk || '?'} · ${r.wifi ? 'Wi-Fi activado' : 'Wi-Fi desactivado'}` +
-    `${r.airplane ? ' · Modo avión' : ''} · Volumen ${r.volume}%`;
+  el.textContent = `Android ${r.sdk || '?'} · ${r.wifi ? 'Wi-Fi 已开' : 'Wi-Fi 已关'}` +
+    `${r.airplane ? ' · 飞行模式' : ''} · 音量 ${r.volume}%`;
   $('setAndroidWifi').checked = !!r.wifi;
   $('setAndroidAirplane').checked = !!r.airplane;
   $('setAndroidAnim').checked = !r.animationsOff;
@@ -800,30 +801,30 @@ function bindAndroid() {
     const r = await api.android.set(key, value).catch(() => null);
     toast({
       type: r && r.ok ? 'ok' : 'error',
-      title: r && r.ok ? (msg || 'Aplicado') : `Error: ${(r && r.error) || 'Entorno no listo'}`,
+      title: r && r.ok ? (msg || '已生效') : `失败：${(r && r.error) || '运行时未就绪'}`,
     });
     if (r && r.ok) refreshAndroid();
   };
-  $('setAndroidWifi').addEventListener('change', (e) => set('wifi', e.target.checked, e.target.checked ? 'Wi-Fi activado' : 'Wi-Fi desactivado'));
-  $('setAndroidAirplane').addEventListener('change', (e) => set('airplane', e.target.checked, e.target.checked ? 'Modo avión activado' : 'Modo avión desactivado'));
-  $('setAndroidAnim').addEventListener('change', (e) => set('animations', e.target.checked, e.target.checked ? 'Animaciones del sistema activadas' : 'Animaciones desactivadas para mayor velocidad'));
-  $('setAndroidFont').addEventListener('change', (e) => set('fontScale', Number(e.target.value), 'Tamaño de fuente ajustado'));
-  $('setAndroidDensity').addEventListener('change', (e) => set('density', Number(e.target.value), 'Densidad de pantalla ajustada'));
+  $('setAndroidWifi').addEventListener('change', (e) => set('wifi', e.target.checked, e.target.checked ? 'Wi-Fi 已开启' : 'Wi-Fi 已关闭'));
+  $('setAndroidAirplane').addEventListener('change', (e) => set('airplane', e.target.checked, e.target.checked ? '已进入飞行模式' : '已退出飞行模式'));
+  $('setAndroidAnim').addEventListener('change', (e) => set('animations', e.target.checked, e.target.checked ? '系统动画已开启' : '系统动画已关闭，界面更快'));
+  $('setAndroidFont').addEventListener('change', (e) => set('fontScale', Number(e.target.value), '字体大小已调整'));
+  $('setAndroidDensity').addEventListener('change', (e) => set('density', Number(e.target.value), '显示大小已调整'));
   $('setAndroidVolume').addEventListener('input', (e) => {
     $('androidVolumeText').textContent = `${e.target.value}%`;
     clearTimeout(volumeTimer);
-    volumeTimer = setTimeout(() => set('volume', Number(e.target.value), 'Volumen ajustado'), 260);
+    volumeTimer = setTimeout(() => set('volume', Number(e.target.value), '音量已调整'), 260);
   });
   $('btnAndroidRefresh').addEventListener('click', () => refreshAndroid());
   $('btnAndroidTune').addEventListener('click', async () => {
     const r = await api.android.tune(state.launchPkg || '').catch(() => null);
-    toast({ type: r && r.ok ? 'ok' : 'error', title: r && r.ok ? 'Optimizado: animaciones desactivadas, procesos en segundo plano y batería optimizados' : 'Error al optimizar, es posible que el entorno no esté iniciado' });
+    toast({ type: r && r.ok ? 'ok' : 'error', title: r && r.ok ? '已优化：动画关闭、后台放宽、电池白名单' : '优化失败，运行时可能未启动' });
     if (r && r.ok) refreshAndroid();
   });
   const open = async (action) => {
     const r = await api.android.open(action).catch(() => null);
     if (!r || !r.ok) {
-      toast({ type: 'error', title: 'Debes abrir una aplicación primero para iniciar el entorno' });
+      toast({ type: 'error', title: '需要先打开一次应用，让运行时启动' });
     }
   };
   $('btnAndroidSettings').addEventListener('click', () => open('settings'));
@@ -844,18 +845,18 @@ function syncBackendFields() {
 async function refreshResources() {
   const bNote = $('builtinResNote');
   if (!bNote) return;
-  const gb = (mb) => (Number(mb) > 0 ? `${Math.round(Number(mb) / 1024)} GB` : 'desconocido');
+  const gb = (mb) => (Number(mb) > 0 ? `${Math.round(Number(mb) / 1024)} GB` : '未知');
   const r = await api.resources().catch(() => null);
   if (!r || r.ok === false) {
-    bNote.textContent = (r && (r.note || r.error)) || 'No se puede leer la asignación de recursos temporalmente';
+    bNote.textContent = (r && (r.note || r.error)) || '暂时读不到资源分配信息';
     return;
   }
   const host = r.host || {};
   const lim = r.limits || {};
   const free = Number(r.freeMB) || Number((r.current && r.current.freeMB) || 0);
-  bNote.textContent = `Sistema: ${gb(host.totalMB)} RAM / ${host.cores} núcleos; `
-    + `Máx. asignable: ${gb(lim.maxMB)} RAM, ${Math.max(1, (host.cores || 1) - 1)} núcleos (reservando 1/4 RAM y 1 núcleo para Windows). `
-    + `Límite de partición de datos: ${lim.maxGB || 0} GB${free ? ` (espacio libre en disco: ${(free / 1024).toFixed(1)} GB)` : ''}.`
+  bNote.textContent = `本机 ${gb(host.totalMB)} 内存 / ${host.cores} 核；`
+    + `内存最多可分 ${gb(lim.maxMB)}，核心最多 ${Math.max(1, (host.cores || 1) - 1)} 个（各留 1/4 内存与 1 核给 Windows）。`
+    + `数据分区上限 ${lim.maxGB || 0} GB${free ? `（所在磁盘剩余 ${(free / 1024).toFixed(1)} GB）` : ''}。`
     + (r.verdict && r.verdict.note ? ` ${r.verdict.note}` : '');
 }
 
@@ -867,7 +868,7 @@ function renderPreflight(res) {
   if (!list) return;
   list.textContent = '';
   if (!res || !res.report) {
-    if (sum) sum.textContent = (res && res.error) || 'El diagnóstico no devolvió resultados, intenta de nuevo';
+    if (sum) sum.textContent = (res && res.error) || '体检没有返回结果，请重试';
     return;
   }
   const { report, edition } = res;
@@ -898,24 +899,24 @@ function renderPreflight(res) {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         const old = btn.textContent;
-        btn.textContent = 'Procesando…';
+        btn.textContent = '正在处理…';
         let r = null;
         if (it.action.id === 'accel') r = await api.enableAccel().catch(() => null);
         else r = await api.enableVirtualization().catch(() => null);
         btn.disabled = false;
         btn.textContent = old;
-        if (!r) { toast({ type: 'error', title: 'Operación no completada', body: 'Puedes intentarlo más tarde o seguir las instrucciones manualmente' }); return; }
-        if (r.cancelled) toast({ type: 'warn', title: 'Cancelado', body: 'No se modificó la configuración del sistema' });
+        if (!r) { toast({ type: 'error', title: '操作没有完成', body: '可以稍后重试，或手动按提示操作' }); return; }
+        if (r.cancelled) toast({ type: 'warn', title: '已取消', body: '没有修改系统设置' });
         else if (r.ok || r.already) {
           const reboot = r.restartNeeded === true;
           toast({
             type: 'ok',
-            title: r.already ? 'La aceleración por hardware ya está disponible' : (reboot ? 'Configuración enviada, se requiere reiniciar' : 'Aplicado con éxito'),
-            body: r.already ? '' : (reboot ? 'La aceleración surtirá efecto tras reiniciar. Vuelve y haz clic en Iniciar diagnóstico' : 'Puedes hacer clic en Iniciar diagnóstico para verificar'),
+            title: r.already ? '硬件加速已经可用' : (reboot ? '已提交，需要重启' : '已生效'),
+            body: r.already ? '' : (reboot ? '重启电脑后硬件加速才会生效，回来点「开始体检」确认' : '可以点「开始体检」确认结果'),
           });
           if (r.already || !reboot) setTimeout(() => runPreflight().catch(() => {}), 1200);
         } else {
-          toast({ type: 'error', title: 'No se pudo completar automáticamente', body: (r.error || r.note || 'Sigue las instrucciones manualmente') });
+          toast({ type: 'error', title: '没能自动完成', body: (r.error || r.note || '请按提示手动操作') });
         }
       });
       wrap.append(btn);
@@ -930,9 +931,9 @@ function renderPreflight(res) {
   }
   const rec = report.recommended || {};
   if (sum) {
-    sum.textContent = `${report.summary}. Configuración recomendada: ${Math.round((rec.memoryMB || 0) / 1024)} GB RAM / `
-      + `${rec.cores || 2} núcleos / ${rec.renderSize || 'auto'} · Render ${rec.gpuMode || 'auto'}`
-      + (edition === 'store' ? ' (Versión de la tienda: las características del sistema solo se pueden activar manualmente en Características de Windows)' : '');
+    sum.textContent = `${report.summary}。推荐配置：${Math.round((rec.memoryMB || 0) / 1024)} GB 内存 / `
+      + `${rec.cores || 2} 核 / ${rec.renderSize || 'auto'} · 渲染 ${rec.gpuMode || 'auto'}`
+      + (edition === 'store' ? '（商店版：系统功能只能在「Windows 功能」里手动开）' : '');
   }
   if (applyBtn) applyBtn.hidden = false;
 }
@@ -943,13 +944,13 @@ async function runPreflight() {
   if (!btn) return null;
   const old = btn.textContent;
   btn.disabled = true;
-  btn.textContent = 'Diagnosticando…';
-  if (sum) sum.textContent = 'Comprobando virtualización, gráficos y memoria… (la primera vez tarda aprox. 2-3 segundos)';
+  btn.textContent = '体检中…';
+  if (sum) sum.textContent = '正在检查虚拟化、显卡、内存…（第一次约 2~3 秒）';
   let r = null;
   try {
     r = await api.preflightRun();
   } catch (e) {
-    r = { error: e.message || 'Fallo en diagnóstico' };
+    r = { error: e.message || '体检失败' };
   }
   btn.disabled = false;
   btn.textContent = old;
@@ -967,10 +968,10 @@ function renderDrivers(r) {
   const errors = (r && r.errors) || [];
   const onCount = drivers.filter((d) => d.enabled && d.matched).length;
   if (sum) {
-    const accel = host.accel === 'none' ? 'Sin aceleración por hardware' : (host.accel || 'desconocido');
-    sum.textContent = `Equipo: ${host.platform || ''}/${host.arch || ''} · Gráficos ${host.gpuVendor || 'desconocidos'} · ${accel}`
-      + ` · emulador ${host.emulatorVersion || 'desconocido'}; ${drivers.length} controladores, ${onCount} activos.`
-      + (errors.length ? ` ${errors.length} archivos con error de carga (ver abajo).` : '');
+    const accel = host.accel === 'none' ? '无硬件加速' : (host.accel || '未知');
+    sum.textContent = `本机：${host.platform || ''}/${host.arch || ''} · ${host.gpuVendor || '未知'} 显卡 · ${accel}`
+      + ` · emulator ${host.emulatorVersion || '未知'}；驱动 ${drivers.length} 个，本机已生效 ${onCount} 个。`
+      + (errors.length ? ` ${errors.length} 个文件加载失败（见下）。` : '');
   }
   list.textContent = '';
   for (const d of drivers) {
@@ -985,7 +986,7 @@ function renderDrivers(r) {
     cb.addEventListener('change', async () => {
       const res = await api.driversSetEnabled(d.id, cb.checked).catch(() => null);
       if (res && res.ok && res.overview) renderDrivers(res.overview);
-      else { cb.checked = !cb.checked; toast({ type: 'error', title: 'Error al guardar', body: (res && res.error) || 'Intenta de nuevo más tarde' }); }
+      else { cb.checked = !cb.checked; toast({ type: 'error', title: '保存失败', body: (res && res.error) || '请稍后再试' }); }
     });
     const name = document.createElement('span');
     name.className = 'drv-name';
@@ -995,13 +996,13 @@ function renderDrivers(r) {
     if (d.matched && d.enabled) {
       const b = document.createElement('span');
       b.className = 'drv-badge hit';
-      b.textContent = 'Activo';
+      b.textContent = '已生效';
       head.append(b);
     }
     if (d.builtin) {
       const b = document.createElement('span');
       b.className = 'drv-badge';
-      b.textContent = 'Ejemplo integrado';
+      b.textContent = '内置示例';
       head.append(b);
     }
     item.append(head);
@@ -1011,7 +1012,7 @@ function renderDrivers(r) {
     meta.textContent = `v${d.version || '?'}`
       + (d.author ? ` · ${d.author}` : '')
       + ` · priority ${d.priority}`
-      + (d.hits && d.hits.length ? ` · Coincidencias: ${d.hits.join(' / ')}` : ' · Sin coincidencia en este equipo');
+      + (d.hits && d.hits.length ? ` · 命中：${d.hits.join(' / ')}` : ' · 本机不匹配');
     item.append(meta);
 
     if (d.description) {
@@ -1031,7 +1032,7 @@ function renderDrivers(r) {
   if (!drivers.length && !errors.length) {
     const empty = document.createElement('div');
     empty.className = 'drv-meta';
-    empty.textContent = 'Aún no hay controladores. Puedes hacer clic en «Exportar plantilla local» o importar un JSON prediseñado.';
+    empty.textContent = '还没有任何驱动。可以点「导出本机模板」做一个，或导入别人做好的 JSON。';
     list.append(empty);
   }
 }
@@ -1040,7 +1041,7 @@ async function refreshDrivers() {
   if (!$('drvList')) return;
   const r = await api.driversList().catch(() => null);
   if (!r) {
-    if ($('drvSummary')) $('drvSummary').textContent = 'No se puede leer la lista de controladores (es posible que el entorno aún no esté desplegado)';
+    if ($('drvSummary')) $('drvSummary').textContent = '读不到驱动列表（运行时可能还没部署）';
     return;
   }
   renderDrivers(r);
@@ -1112,19 +1113,19 @@ async function refreshDataInfo() {
   const el = $('dataNote');
   if (!el) return;
   const info = await api.dataInfo().catch(() => null);
-  if (!info) { el.textContent = 'Error al leer la información de la partición de datos'; return; }
+  if (!info) { el.textContent = '读取数据分区信息失败'; return; }
   const auto = Number(($('setDataGB') || {}).value || 0) === 0;
   // 有 quickboot 差量盘时底座镜像的大小不等于 guest 看到的容量（实测 8GB 镜像、guest 5.7GB），
   // 与其显示一个会误导人的数字，不如明确说「以运行时为准」。
   const img = info.overlay
-    ? 'Disco diferencial de inicio rápido (la capacidad real depende de /data en el entorno)'
-    : (info.fsGB ? `Sistema de archivos real: ${info.fsGB} GB` : (info.imageGB ? `${info.imageGB} GB` : 'No creado aún'));
-  const free = info.freeDiskMB ? `${(info.freeDiskMB / 1024).toFixed(1)} GB` : 'desconocido';
+    ? '快速启动差量盘（实际容量以运行时 /data 为准）'
+    : (info.fsGB ? `实际文件系统 ${info.fsGB} GB` : (info.imageGB ? `${info.imageGB} GB` : '尚未创建'));
+  const free = info.freeDiskMB ? `${(info.freeDiskMB / 1024).toFixed(1)} GB` : '未知';
   const pending = Number(info.pendingGB) > 0
-    ? ` El objetivo de ${info.configuredGB} GB aún no está activo: Android usa un disco diferencial de inicio rápido; se requiere «Restablecer datos de Android» para reconstruir con la nueva capacidad (se borrarán las aplicaciones instaladas).`
+    ? ` 目标 ${info.configuredGB} GB 还没生效：安卓正在用快速启动差量盘，需要「重置安卓数据」后按新容量重建（会清空已装应用）。`
     : '';
-  el.textContent = `Partición de datos actual: ${img}${auto ? ' (automático)' : ''} · Espacio libre en disco: ${free}.${pending}`
-    + ' Si un juego avisa que «falta espacio de almacenamiento», aumenta el tamaño aquí y haz clic en «Expandir ahora».';
+  el.textContent = `当前数据分区：${img}${auto ? '（自动）' : ''} · 所在磁盘剩余 ${free}。${pending}`
+    + '游戏提示「存储空间不足」就把这里调大后点「立即扩容」；能就地扩容时不丢已装应用。';
 }
 
 /* ---------------- 设置页：分类导航 + 搜索 ---------------- */
@@ -1169,7 +1170,7 @@ function switchSettingsCat(cat, { keepQuery = false } = {}) {
   const target = SETTINGS_CATS.some((c) => c.id === cat) ? cat : 'basic';
   settingsCatState.cat = target;
   if (!keepQuery) settingsCatState.query = '';
-  try { localStorage.setItem('apkstart.settings.cat', target); } catch (_) { /* ignore */ }
+  try { localStorage.setItem('apknative.settings.cat', target); } catch (_) { /* ignore */ }
   const search = $('setSearch');
   if (search && !keepQuery) search.value = '';
   const clear = $('btnClearSearch');
@@ -1258,7 +1259,7 @@ function bindSettingsCategory() {
 
   // 记住上次停留的分类
   try {
-    const last = localStorage.getItem('apkstart.settings.cat');
+    const last = localStorage.getItem('apknative.settings.cat');
     if (last && SETTINGS_CATS.some((c) => c.id === last)) settingsCatState.cat = last;
   } catch (_) { /* ignore */ }
   switchSettingsCat(settingsCatState.cat);
@@ -1446,7 +1447,7 @@ async function openSettings() {
   if (curVerEl && info.version) curVerEl.textContent = `v${info.version}`;
   const assoc = await api.assocStatus();
   const btn = $('btnAssoc');
-  btn.textContent = assoc.registered ? 'Asociado · Clic para desasociar' : 'No asociado · Clic para asociar';
+  btn.textContent = assoc.registered ? '已关联 · 点击取消' : '未关联 · 点击开启';
   btn.dataset.on = assoc.registered ? '1' : '0';
 
   api.doctorProfile().then((r) => {
@@ -1466,9 +1467,9 @@ async function openSettings() {
   }
   api.runtimeUsage().then((u) => {
     $('usageText').textContent = u
-      ? `Total: ${u.totalText}${u.reclaimable ? ` · Recuperable: ${u.reclaimableText} (${u.count} elementos)` : ' · Estado óptimo'}`
-      : 'Estadísticas no disponibles';
-  }).catch(() => { $('usageText').textContent = 'Estadísticas no disponibles'; });
+      ? `共 ${u.totalText}${u.reclaimable ? ` · 可回收 ${u.reclaimableText}（${u.count} 项）` : ' · 已是精简状态'}`
+      : '统计不可用';
+  }).catch(() => { $('usageText').textContent = '统计不可用'; });
 
   $('settingsMask').classList.add('on');
   refreshAndroid();
@@ -1482,7 +1483,7 @@ function closeSettings() {
   $('settingsMask').classList.remove('on');
 }
 
-/* ---------------- Actualización de software ---------------- */
+/* ---------------- 软件更新 ---------------- */
 
 let lastUpdate = null;
 
@@ -1498,11 +1499,11 @@ function renderUpdate(info) {
   if (info.current) cur.textContent = `v${info.current}`;
 
   if (info.ok === false) {
-    st.textContent = `Error al verificar: ${info.error || 'Red no disponible'}`;
+    st.textContent = `检查失败：${info.error || '网络不可用'}`;
     // 检查失败也要给一条出路：直接把发布页打开，用户至少能手动下载。
     // 以前这里是「什么都不显示」，用户只会觉得「更新功能坏了」。
     showUpdateBtn(true);
-    btn.textContent = 'Abrir descargas';
+    btn.textContent = '打开下载页';
     btn.dataset.mode = 'manual';
     lastUpdate = { htmlUrl: info.htmlUrl || '' };
     if (bar) bar.hidden = true;
@@ -1513,21 +1514,21 @@ function renderUpdate(info) {
     // 用户排查「为什么检查更新很慢」时，这一行比任何日志都直接。
     const src = (info.sources || []).map((x) => `${x.name} ${x.tag || ''}`.trim()).join(' / ');
     const bad = (info.unreachable || []).map((x) => x.name).join('、');
-    const stale = info.stale ? ' (Caché local, podría no ser el más reciente)' : '';
-    st.textContent = `Nueva versión disponible: ${info.tag}${src ? ` (${src})` : ''}${bad ? `; ${bad} inaccesible` : ''}${stale}`;
+    const stale = info.stale ? '（离线缓存，可能不是最新）' : '';
+    st.textContent = `发现新版本 ${info.tag}${src ? `（${src}）` : ''}${bad ? `；${bad} 不可达` : ''}${stale}`;
     showUpdateBtn(true);
-    btn.textContent = info.asset ? 'Actualizar ahora' : 'Abrir descargas';
+    btn.textContent = info.asset ? '立即更新' : '打开下载页';
     btn.dataset.mode = info.asset ? 'auto' : 'manual';
     const note = $('updateNote');
     if (note && info.notes) {
       const brief = String(info.notes).split('\n').slice(0, 8).join('\n').trim();
-      if (brief) note.textContent = `Novedades:\n${brief}`;
+      if (brief) note.textContent = `更新内容：\n${brief}`;
     }
     if (bar) bar.hidden = true;
   } else {
     const src = (info.sources || []).map((x) => x.name).join(' / ');
-    const stale = info.stale ? ' (Caché local)' : '';
-    st.textContent = `Ya tienes la última versión (v${info.current})${src ? ` · vía ${src}` : ''}${stale}`;
+    const stale = info.stale ? '（离线缓存）' : '';
+    st.textContent = `已是最新版本（v${info.current}）${src ? ` · 经由 ${src}` : ''}${stale}`;
     showUpdateBtn(false);
     if (bar) bar.hidden = true;
   }
@@ -1547,12 +1548,12 @@ function renderUpdateProgress(p) {
   const bar = $('updateBar');
   const fill = $('updateBarFill');
   if (p.stage === 'error') {
-    if (st) st.textContent = `Error en actualización: ${p.message || ''}`;
+    if (st) st.textContent = `更新失败：${p.message || ''}`;
     if (bar) bar.hidden = true;
-    toast({ title: 'Error en actualización', body: p.message || '', type: 'error' });
+    toast({ title: '更新失败', body: p.message || '', type: 'error' });
     return;
   }
-  if (st) st.textContent = p.message || 'Actualizando…';
+  if (st) st.textContent = p.message || '正在更新…';
   if (bar && fill) {
     bar.hidden = false;
     fill.style.width = `${Math.max(0, Math.min(100, p.percent || 0))}%`;
@@ -1568,15 +1569,15 @@ function bindUpdate() {
     if (!silent) {
       check.disabled = true;
       const old = check.textContent;
-      check.textContent = 'Comprobando…';
-      $('updateState').textContent = 'Conectando con GitHub…';
+      check.textContent = '检查中…';
+      $('updateState').textContent = '正在连接 GitHub…';
       try {
         const info = await api.updateCheck();
         renderUpdate(info);
-        if (info && info.hasUpdate) toast({ title: `Nueva versión disponible: ${info.tag}`, body: 'Haz clic en «Actualizar ahora» para descargar e instalar', type: 'info' });
-        else if (info && info.ok !== false) toast({ title: 'Ya tienes la última versión', body: `v${info.current}`, type: 'ok' });
+        if (info && info.hasUpdate) toast({ title: `发现新版本 ${info.tag}`, body: '点「立即更新」自动下载安装', type: 'info' });
+        else if (info && info.ok !== false) toast({ title: '已是最新版本', body: `v${info.current}`, type: 'ok' });
       } catch (e) {
-        $('updateState').textContent = `Error al verificar: ${e.message}`;
+        $('updateState').textContent = `检查失败：${e.message}`;
       } finally {
         check.disabled = false;
         check.textContent = old;
@@ -1595,17 +1596,17 @@ function bindUpdate() {
       return;
     }
     go.disabled = true;
-    go.textContent = 'Actualizando…';
+    go.textContent = '更新中…';
     const r = await api.updateApply().catch((e) => ({ ok: false, error: e.message }));
     if (!r || !r.ok) {
       go.disabled = false;
-      go.textContent = 'Actualizar ahora';
+      go.textContent = '立即更新';
       if (r && r.error && !r.manual) {
-        $('updateState').textContent = `Error en actualización: ${r.error}`;
-        toast({ title: 'Error en actualización', body: r.error, type: 'error' });
+        $('updateState').textContent = `更新失败：${r.error}`;
+        toast({ title: '更新失败', body: r.error, type: 'error' });
       }
     } else {
-      $('updateState').textContent = `v${r.version} descargada. Reiniciando para completar la instalación…`;
+      $('updateState').textContent = `已下载 v${r.version}，正在重启完成安装…`;
     }
   });
 
@@ -1638,17 +1639,17 @@ function bindSettings() {
       const r = await api.preflightApply().catch(() => null);
       btn.disabled = false;
       if (!r || !r.ok) {
-        toast({ type: 'error', title: 'Error al aplicar', body: (r && r.error) || 'Intenta de nuevo más tarde' });
+        toast({ type: 'error', title: '应用失败', body: (r && r.error) || '请稍后再试' });
         return;
       }
       state.settings = r.settings;
       toast({
         type: 'ok',
-        title: 'Configurado para este equipo',
-        body: `Memoria: ${Math.round((r.recommended.memoryMB || 0) / 1024)} GB / ${r.recommended.cores} núcleos / ${r.recommended.renderSize}`
-          + (r.driverFile ? '; controlador generado, se aplicará en el próximo inicio' : ''),
+        title: '已按这台机器配置好',
+        body: `内存 ${Math.round((r.recommended.memoryMB || 0) / 1024)} GB / ${r.recommended.cores} 核 / ${r.recommended.renderSize}`
+          + (r.driverFile ? '；已生成驱动，下次开机会自动套用' : ''),
       });
-      if (r.driverError) toast({ type: 'warn', title: 'No se pudo escribir el controlador', body: r.driverError });
+      if (r.driverError) toast({ type: 'warn', title: '驱动没写成功', body: r.driverError });
       fillSettings(r.settings);
       refreshStatus();
     });
@@ -1657,7 +1658,7 @@ function bindSettings() {
   if ($('btnDrvFolder')) {
     $('btnDrvFolder').addEventListener('click', async () => {
       const r = await api.driversOpenFolder().catch(() => null);
-      if (!r || !r.ok) toast({ type: 'error', title: 'No se pudo abrir el directorio de controladores' });
+      if (!r || !r.ok) toast({ type: 'error', title: '打不开驱动目录' });
     });
   }
   if ($('btnDrvImport')) {
@@ -1665,10 +1666,10 @@ function bindSettings() {
       const r = await api.driversImport().catch(() => null);
       if (!r || r.canceled) return;
       if (!r.ok) {
-        toast({ type: 'error', title: 'Error al importar', body: (r.errors || []).slice(0, 3).join('; ') });
+        toast({ type: 'error', title: '导入失败', body: (r.errors || []).slice(0, 3).join('；') });
         return;
       }
-      toast({ type: 'ok', title: 'Controlador importado y habilitado', body: `${r.driver.name} v${r.driver.version}` });
+      toast({ type: 'ok', title: '驱动已导入并启用', body: `${r.driver.name} v${r.driver.version}` });
       if (r.overview) renderDrivers(r.overview);
     });
   }
@@ -1676,8 +1677,8 @@ function bindSettings() {
     $('btnDrvExport').addEventListener('click', async () => {
       const r = await api.driversExportTemplate().catch(() => null);
       if (!r || r.canceled) return;
-      if (!r.ok) { toast({ type: 'error', title: 'Error al exportar' }); return; }
-      toast({ type: 'ok', title: 'Plantilla exportada', body: 'Edita los efectos, colócalo en el directorio de controladores y haz clic en Actualizar' });
+      if (!r.ok) { toast({ type: 'error', title: '导出失败' }); return; }
+      toast({ type: 'ok', title: '模板已导出', body: '改完 effect 后放到驱动目录，点「刷新」即可生效' });
       refreshDrivers();
     });
   }
@@ -1716,7 +1717,7 @@ function bindSettings() {
       // 资源策略会连带改 liteMode / priorityMode / renderSize（主进程里翻译）
       state.settings = await api.setSettings({ engine: { resourceMode: e.target.value } });
       fillSettings(state.settings);
-      toast({ title: 'Perfil de recursos cambiado', body: 'Surtirá efecto la próxima vez que abras una aplicación', type: 'ok' });
+      toast({ title: '资源策略已切换', body: '下一次打开应用生效', type: 'ok' });
     });
   }
   if ($('setGpuPreference')) {
@@ -1734,15 +1735,15 @@ function bindSettings() {
   if ($('setLocale')) {
     $('setLocale').addEventListener('change', async (e) => {
       state.settings = await api.setSettings({ engine: { locale: e.target.value } });
-      toast({ title: 'Idioma del sistema actualizado', body: 'Surtirá efecto tras reiniciar el entorno Android', type: 'ok' });
+      toast({ title: '系统语言已更新', body: '下次重启安卓运行时后生效', type: 'ok' });
     });
   }
   if ($('setChineseIme')) {
     $('setChineseIme').addEventListener('change', async (e) => {
       state.settings = await api.setSettings({ engine: { chineseIme: e.target.checked } });
       toast({
-        title: e.target.checked ? 'Método de entrada en chino activado' : 'Método de entrada en chino desactivado',
-        body: 'Surtirá efecto tras reiniciar el entorno Android',
+        title: e.target.checked ? '已开启中文输入法' : '已关闭中文输入法',
+        body: '下次重启安卓运行时后生效',
         type: 'ok',
       });
     });
@@ -1759,17 +1760,17 @@ function bindSettings() {
   if ($('btnGrowData')) {
     $('btnGrowData').addEventListener('click', async () => {
       const gb = Number($('setDataGB').value) || 0;
-      if (!gb) { toast({ title: 'Selecciona una capacidad', body: '«Automático» significa que el software decide según el disco disponible, no se requiere expansión manual', type: 'info' }); return; }
+      if (!gb) { toast({ title: '先选一个容量', body: '「自动」表示由软件按磁盘余量决定，不需要扩容', type: 'info' }); return; }
       const { response } = await api.confirm({
-        title: '¿Expandir la partición de datos de Android ahora?',
-        message: `Se ajustará /data a ${gb} GB (expansión in situ; se conservarán apps y datos instalados).`,
-        detail: 'La expansión requiere cerrar las apps en ejecución; el próximo inicio tardará unos 10-20 segundos adicionales.',
-        okLabel: 'Iniciar expansión',
+        title: '立刻把安卓数据分区扩容？',
+        message: `将把 /data 调整为 ${gb} GB（就地扩容，已装应用和存档都会保留）。`,
+        detail: '扩容需要先关掉正在运行的安卓应用，完成后下次打开应用会重新引导，约多花十几秒。',
+        okLabel: '开始扩容',
       });
       if (response !== 1) return;
       $('btnGrowData').disabled = true;
       const old = $('btnGrowData').textContent;
-      $('btnGrowData').textContent = 'Expandiendo…';
+      $('btnGrowData').textContent = '扩容中…';
       const r = await api.setDataSize(gb).catch((e) => ({ ok: false, error: e.message }));
       $('btnGrowData').disabled = false;
       $('btnGrowData').textContent = old;
@@ -1777,31 +1778,31 @@ function bindSettings() {
         // 快速启动的差量盘挡着：就地扩容做不到，只能按新容量重建 /data。
         // 这是明确的数据丢失操作，必须单独再确认一次。
         const again = await api.confirm({
-          title: 'Se requiere restablecer datos de Android para expandir',
-          message: `Android usa un disco diferencial de inicio rápido. Para obtener ${gb} GB, se debe reconstruir /data.`,
-          detail: 'La reconstrucción borrará las aplicaciones y datos instalados (el emulador e imágenes no se verán afectados). ¿Continuar?',
-          okLabel: 'Borrar y reconstruir',
+          title: '需要重置安卓数据才能扩容',
+          message: `安卓正在使用快速启动差量盘，就地扩容改不到它。要拿到 ${gb} GB 空间，必须按新容量重建 /data。`,
+          detail: '重建会清空已安装的应用与存档（模拟器本身和镜像不受影响）。确定继续吗？',
+          okLabel: '清空并重建',
         });
         if (again.response !== 1) { refreshDataInfo(); return; }
         $('btnGrowData').disabled = true;
-        $('btnGrowData').textContent = 'Reconstruyendo…';
+        $('btnGrowData').textContent = '重建中…';
         const rr = await api.resetAndResize(gb).catch((e) => ({ ok: false, error: e.message }));
         $('btnGrowData').disabled = false;
         $('btnGrowData').textContent = old;
         toast({
           type: rr && rr.ok ? 'ok' : 'error',
-          title: rr && rr.ok ? 'Reconstruido con nueva capacidad' : 'Error al reconstruir',
+          title: rr && rr.ok ? '已按新容量重建' : '重建失败',
           body: rr && rr.ok
-            ? `La próxima vez que abras una app se reconstruirá /data con ${gb} GB (la primera vez tardará un momento)`
-            : (rr && rr.error) || 'Error desconocido',
+            ? `下次打开应用会按 ${gb} GB 重建 /data（首次进入会多等几十秒）`
+            : (rr && rr.error) || '未知错误',
         });
         refreshDataInfo();
         return;
       }
       toast({
         type: r && r.ok ? 'ok' : 'error',
-        title: r && r.ok ? 'Partición de datos expandida' : 'Error al expandir',
-        body: r && r.ok ? `Aprox. ${r.fsGB || r.imageGB || gb} GB disponibles ahora` : (r && r.error) || 'Error desconocido',
+        title: r && r.ok ? '数据分区已扩容' : '扩容失败',
+        body: r && r.ok ? `现在约 ${r.fsGB || r.imageGB || gb} GB 可用` : (r && r.error) || '未知错误',
       });
       refreshDataInfo();
     });
@@ -1844,7 +1845,7 @@ function bindSettings() {
   if ($('setKeymapEnabled')) {
     $('setKeymapEnabled').addEventListener('change', async (e) => {
       await api.keymap.setEnabled(e.target.checked);
-      toast({ title: e.target.checked ? 'Mapeo de teclado activado' : 'Mapeo de teclado desactivado', type: 'ok' });
+      toast({ title: e.target.checked ? '键盘映射已开启' : '键盘映射已关闭', type: 'ok' });
     });
   }
   // 实验室：多开开关与后台保留数。改完提示下次打开应用生效（切换应用路径才读它）。
@@ -1868,7 +1869,7 @@ function bindSettings() {
     // 关掉深度裁剪必须把之前 pm disable-user 的包恢复回来，否则影响是持久的
     if (!e.target.checked) {
       api.restoreSystemApps().catch(() => {});
-      toast({ title: 'Componentes del sistema restaurados', body: 'Recorte profundo desactivado, paquetes en segundo plano restaurándose', type: 'info' });
+      toast({ title: '已恢复系统组件', body: '深度裁剪关闭，后台包正在恢复', type: 'info' });
     }
   });
   $('setCompat').addEventListener('change', async (e) => {
@@ -1877,8 +1878,8 @@ function bindSettings() {
     const env = ((state.status = await api.runtimeStatus()).env) || {};
     const ok = env.playImage && env.playImage.ok;
     $('compatInstallField').hidden = !on || !!ok;
-    if (on && !ok) toast({ title: 'Modo de compatibilidad ARM activado', body: 'Falta descargar la imagen compatible con Google Play (Android 14, aprox. 1.5 GB). Haz clic abajo para iniciar', type: 'info' });
-    else if (on) toast({ title: 'Modo de compatibilidad ARM activado', body: 'Surtirá efecto tras reiniciar el entorno', type: 'info' });
+    if (on && !ok) toast({ title: 'ARM 兼容模式已开启', body: '还需要下载 Google Play 兼容镜像（Android 14，约 1.5GB），点击下方按钮开始', type: 'info' });
+    else if (on) toast({ title: 'ARM 兼容模式已开启', body: '重启运行时后生效', type: 'info' });
   });
   $('setAutoShortcut').addEventListener('change', (e) => save({ createShortcutOnInstall: e.target.checked }));
   $('setStartMenuShortcut').addEventListener('change', (e) => save({ createStartMenuShortcut: e.target.checked }));
@@ -1889,13 +1890,13 @@ function bindSettings() {
     const mode = e.target.value;
     $('portraitField').hidden = mode === 'fullscreen';
     state.settings = await api.setSettings({ display: { mode } });
-    toast({ title: mode === 'fullscreen' ? 'Cambiado a pantalla completa' : 'Cambiado a ventana vertical', type: 'ok' });
+    toast({ title: mode === 'fullscreen' ? '已切全屏' : '已切竖屏窗口', type: 'ok' });
   });
   if ($('setAutoFullscreen')) {
     $('setAutoFullscreen').addEventListener('change', async (e) => {
       const on = e.target.value === 'on';
       state.settings = await api.setSettings({ display: { autoFullscreenOnLaunch: on } });
-      toast({ title: on ? 'Pantalla completa automática activada' : 'Pantalla completa automática desactivada', body: 'Surtirá efecto la próxima vez que abras una aplicación', type: 'ok' });
+      toast({ title: on ? '已开启自动全屏' : '已关闭自动全屏', body: '下次打开应用时生效', type: 'ok' });
     });
   }
   if ($('setOrientationMode')) {
@@ -1903,10 +1904,10 @@ function bindSettings() {
       const mode = e.target.value;
       state.settings = await api.setSettings({ display: { orientationMode: mode } });
       toast({
-        title: mode === 'auto' ? 'Establecido en Seguir aplicación' : (mode === 'landscape' ? 'Forzado a horizontal' : 'Forzado a vertical'),
+        title: mode === 'auto' ? '已设为跟随应用' : (mode === 'landscape' ? '已强制横屏' : '已强制竖屏'),
         body: mode === 'auto'
-          ? 'La próxima vez que abras una app se seleccionará la orientación según la app; si difiere se reiniciará el entorno.'
-          : 'La próxima vez que abras una app se reiniciará el entorno para ajustar la orientación a la deseada.',
+          ? '下次打开应用时会按应用自己的方向选面板，方向不一致的话会重启一次运行时。'
+          : '下次打开应用时会重启一次运行时把面板切到指定方向，之后不再重启。',
         type: 'ok',
       });
     });
@@ -1927,8 +1928,8 @@ function bindSettings() {
       const on = e.target.value === 'on';
       state.settings = await api.setSettings({ display: { tabletMode: on } });
       toast({
-        title: on ? 'Diseño de tableta activado' : 'Diseño de tableta desactivado',
-        body: 'Surtirá efecto la próxima vez que abras una app (reiniciará el entorno para cambiar la densidad lógica).',
+        title: on ? '已打开平板排版' : '已关闭平板排版',
+        body: '下次打开应用时生效（会重启一次运行时来改逻辑密度）。',
         type: 'ok',
       });
     });
@@ -1938,15 +1939,15 @@ function bindSettings() {
       const landscape = e.target.value === 'landscape';
       state.settings = await api.setSettings({ display: { landscape } });
       toast({
-        title: landscape ? 'Orientación fijada a horizontal' : 'Orientación fijada a vertical',
-        body: 'La próxima vez que abras una app se reiniciará el entorno para ajustar la pantalla física (aprox. 15 s).',
+        title: landscape ? '面板已设为横屏' : '面板已设为竖屏',
+        body: '下次打开应用时会重启一次运行时来切换物理面板方向（约十几秒），之后就不会再重启。',
         type: 'ok',
       });
     });
   }
   $('setPortrait').addEventListener('change', async (e) => {
     state.settings = await api.setSettings({ display: { portrait: e.target.value } });
-    toast({ title: 'Tamaño de pantalla actualizado', body: 'Surtirá efecto la próxima vez que abras o cambies de aplicación', type: 'ok' });
+    toast({ title: '画面大小已更新', body: '下次打开应用或切换应用时生效', type: 'ok' });
   });
   $('setWindowEmbed').addEventListener('change', async (e) => {
     const embed = e.target.value === 'embed';
@@ -1965,8 +1966,8 @@ function bindSettings() {
   $('btnRebuildShortcuts').addEventListener('click', async () => {
     const r = await api.rebuildShortcuts();
     toast({
-      title: r && r.fixed && r.fixed.length ? 'Accesos directos completados' : 'Todos los accesos directos existen',
-      body: r && r.fixed && r.fixed.length ? r.fixed.join(', ') : 'Los accesos del escritorio y menú de inicio están correctos',
+      title: r && r.fixed && r.fixed.length ? '已补齐快捷方式' : '快捷方式都还在',
+      body: r && r.fixed && r.fixed.length ? r.fixed.join('、') : '桌面与开始菜单入口正常',
       type: 'ok',
     });
   });
@@ -1974,9 +1975,9 @@ function bindSettings() {
   $('btnDiagnostics').addEventListener('click', async () => {
     try {
       const r = await api.doctorReport();
-      toast({ title: 'Informe de diagnóstico exportado', body: `${r.diagnosis.title} · ${r.file}`, type: 'ok', sticky: true });
+      toast({ title: '诊断报告已导出', body: `${r.diagnosis.title} · ${r.file}`, type: 'ok', sticky: true });
     } catch (e) {
-      toast({ title: 'Error al exportar', body: e.message, type: 'error' });
+      toast({ title: '导出失败', body: e.message, type: 'error' });
     }
   });
 
@@ -1987,20 +1988,20 @@ function bindSettings() {
     try {
       const preview = await api.runtimeCleanup({ apply: false, includeSnapshots });
       if (!preview.candidates.length) {
-        toast({ title: 'Ya está optimizado', body: 'No hay imágenes ni instantáneas antiguas reciclables.', type: 'ok' });
+        toast({ title: '已经是精简状态', body: '没有可回收的旧镜像或快照。', type: 'ok' });
         return;
       }
       const r = await api.runtimeCleanup({ apply: true, includeSnapshots });
       if (r.cancelled) return;
       toast({
-        title: 'Limpieza completada',
-        body: `Se liberaron aprox. ${(r.saved / 1048576).toFixed(0)} MB (${r.removed.length} elementos); se conservan las apps instaladas.`,
+        title: '清理完成',
+        body: `释放约 ${(r.saved / 1048576).toFixed(0)} MB（${r.removed.length} 项），已安装应用保留。`,
         type: 'ok',
       });
       const u = await api.runtimeUsage();
-      $('usageText').textContent = `Total: ${u.totalText} · Recuperable: ${u.reclaimableText} (${u.count} elementos)`;
+      $('usageText').textContent = `共 ${u.totalText} · 可回收 ${u.reclaimableText}（${u.count} 项）`;
     } catch (e) {
-      toast({ title: 'Error en limpieza', body: e.message, type: 'error' });
+      toast({ title: '清理失败', body: e.message, type: 'error' });
     } finally {
       btn.disabled = false;
     }
@@ -2013,41 +2014,41 @@ function bindSettings() {
     try {
       const first = await api.confirm({
         type: 'warning',
-        title: '¿Restablecer datos de Android?',
-        message: 'Esto restaurará el sistema Android a su estado limpio original:',
-        detail: '• Elimina todas las aplicaciones instaladas de terceros y sus datos de usuario\n'
-          + '• Elimina las instantáneas de inicio rápido del AVD actual\n'
-          + '• La imagen del sistema no se verá afectada; las apps se volverán a preparar\n\n'
-          + 'Esta acción no se puede deshacer. ¿Deseas continuar?',
-        buttons: ['Cancelar', 'Continuar'],
+        title: '重置安卓数据？',
+        message: '这会把安卓系统还原成「刚装好系统」的干净状态：',
+        detail: '• 删除全部已安装的第三方 app（含红果、游戏等）及其数据、登录态\n'
+          + '• 删除当前 AVD 的快速启动快照\n'
+          + '• 系统镜像本身不受影响，重新打开应用会再次冷启动建数据\n\n'
+          + '此操作不可撤销。是否继续？',
+        buttons: ['取消', '继续'],
         defaultId: 0,
         cancelId: 0,
       });
       if (!first || first.response !== 1) return;
       const second = await api.confirm({
         type: 'warning',
-        title: 'Confirmar de nuevo',
-        message: 'Las aplicaciones instaladas y sus datos se eliminarán de forma permanente. ¿Seguro que deseas restablecer?',
-        detail: 'Tranquilo: las imágenes del sistema, otros AVDs y los archivos APK en tu equipo permanecerán intactos.',
-        buttons: ['Cancelar', 'Confirmar restablecimiento'],
+        title: '再确认一次',
+        message: '已安装的 app 和它们的数据将被永久删除，确定要重置吗？',
+        detail: '可放心的是：系统镜像、其它 AVD、本机的 APK 缓存和图标都不会动。',
+        buttons: ['取消', '确定重置'],
         defaultId: 0,
         cancelId: 0,
       });
       if (!second || second.response !== 1) return;
       const r = await api.runtimeResetData();
       if (!r || !r.ok) {
-        toast({ title: 'Error al restablecer', body: (r && r.error) || 'Intenta de nuevo', type: 'error' });
+        toast({ title: '重置失败', body: (r && r.error) || '请重试', type: 'error' });
         return;
       }
       toast({
-        title: 'Datos de Android restablecidos',
-        body: `Se liberaron aprox. ${r.reclaimedMB} MB; historial de apps limpiado.`,
+        title: '安卓数据已重置',
+        body: `释放约 ${r.reclaimedMB} MB，已安装应用记录已清空。`,
         type: 'ok',
       });
       const u = await api.runtimeUsage();
-      $('usageText').textContent = `Total: ${u.totalText} · Recuperable: ${u.reclaimableText} (${u.count} elementos)`;
+      $('usageText').textContent = `共 ${u.totalText} · 可回收 ${u.reclaimableText}（${u.count} 项）`;
     } catch (e) {
-      toast({ title: 'Error al restablecer', body: e.message, type: 'error' });
+      toast({ title: '重置失败', body: e.message, type: 'error' });
     } finally {
       btn.disabled = false;
     }
@@ -2062,13 +2063,14 @@ function bindSettings() {
     try {
       const ok = await api.confirm({
         type: 'warning',
-        title: '¿Reparar red de la máquina virtual?',
-        message: 'Si las páginas dentro de las apps quedan en negro o cargando, generalmente la VM de Android no tiene acceso a la red.',
-        detail: 'La reparación intentará en orden de menor a mayor impacto:\n\n'
-          + '1. Inicio en frío del emulador (sin instantáneas) y verificación de conexión (no afecta datos)\n'
-          + '2. Si aún falla, restablecimiento de datos de Android (las apps se reinstalarán automáticamente al abrirlas)\n\n'
-          + 'Solo afecta el AVD actual. El proceso dura entre 1 y 5 minutos. ¿Continuar?',
-        buttons: ['Cancelar', 'Iniciar reparación'],
+        title: '修复虚拟机网络？',
+        message: '应用里需要联网的页面一直黑屏/转圈，通常是安卓虚拟机没有网络。',
+        detail: '修复会按「代价从小到大」依次尝试：\n\n'
+          + '1. 冷启动虚拟机（不加载快照）后等待联网 —— 不影响任何数据\n'
+          + '2. 仍不行才重置安卓数据 —— 应用清单保留、点开会自动重装，\n'
+          + '   但应用内的登录态、追剧记录等会丢失\n\n'
+          + '只影响当前 AVD，系统镜像和本机 APK 缓存都不动。整个过程约 1–5 分钟。是否继续？',
+        buttons: ['取消', '开始修复'],
         defaultId: 0,
         cancelId: 0,
       });
@@ -2076,19 +2078,19 @@ function bindSettings() {
       const r = await api.runtimeRepairNetwork();
       if (!r || !r.ok) {
         toast({
-          title: 'Red aún no recuperada',
-          body: (r && r.error) || 'La VM aún no tiene red tras el reinicio. Comprueba si el firewall de Windows bloquea el emulador.',
+          title: '网络仍未恢复',
+          body: (r && r.error) || '重置后虚拟机还是没网，请检查本机网络/防火墙是否拦住了模拟器。',
           type: 'error',
         });
         return;
       }
       toast({
-        title: 'Red restablecida con éxito',
-        body: `${(r.network && r.network.ip) || 'Conectado'}${r.wiped ? ' (se restablecieron datos de red; las apps se reinstalarán al abrirlas)' : ' (tus datos no se modificaron)'}`,
+        title: '网络已恢复',
+        body: `${(r.network && r.network.ip) || '已联网'}${r.wiped ? '（为修复网络重置过安卓数据，点开应用会自动重装）' : '（未动你的数据）'}`,
         type: 'ok',
       });
     } catch (e) {
-      toast({ title: 'Error al reparar', body: e.message, type: 'error' });
+      toast({ title: '修复失败', body: e.message, type: 'error' });
     } finally {
       btn.disabled = false;
     }
@@ -2101,42 +2103,43 @@ function bindSettings() {
     try {
       const r = await api.leftoversScan();
       if (!r || !r.ok) {
-        toast({ title: 'Error al escanear', body: (r && r.error) || 'Intenta de nuevo', type: 'error' });
+        toast({ title: '扫描失败', body: (r && r.error) || '请重试', type: 'error' });
         return;
       }
       const items = r.items || [];
       if (!items.length) {
-        toast({ title: 'Limpio', body: 'No se encontraron residuos de versiones anteriores.', type: 'ok' });
+        toast({ title: '很干净', body: '没有发现旧版本残留。', type: 'ok' });
         return;
       }
       const mb = Math.round((r.totalBytes || 0) / 1048576);
       const lines = items.slice(0, 8).map((x) => `• ${x.note}：${x.path}`);
-      if (items.length > 8) lines.push(`…y otros ${items.length - 8} elementos`);
+      if (items.length > 8) lines.push(`…另有 ${items.length - 8} 项`);
       const ok = await api.confirm({
         type: 'warning',
-        title: '¿Limpiar residuos de versiones anteriores?',
-        message: `Se encontraron ${items.length} elementos residuales (aprox. ${mb} MB):`,
-        detail: `${lines.join('\n')}\n\nSolo se eliminan directorios obsoletos, entradas de desinstalación inactivas y temporales de actualización. La versión actual y tus datos se conservan intactos.`,
-        buttons: ['Cancelar', 'Comenzar limpieza'],
+        title: '清理旧版本残留？',
+        message: `找到 ${items.length} 项残留，约 ${mb} MB：`,
+        detail: `${lines.join('\n')}\n\n只删除「旧版本程序目录 / 已失效的卸载项 / 更新临时文件」，`
+          + '当前正在运行的版本和你的应用数据都不会动。',
+        buttons: ['取消', '开始清理'],
         defaultId: 1,
         cancelId: 0,
       });
       if (!ok || ok.response !== 1) return;
       const c = await api.leftoversClean(items);
       if (!c || !c.ok) {
-        toast({ title: 'Error en limpieza', body: (c && c.error) || 'Intenta de nuevo', type: 'error' });
+        toast({ title: '清理失败', body: (c && c.error) || '请重试', type: 'error' });
         return;
       }
-      const failNote = (c.failed && c.failed.length) ? `, ${c.failed.length} elementos bloqueados no eliminados` : '';
+      const failNote = (c.failed && c.failed.length) ? `，${c.failed.length} 项被占用未删` : '';
       toast({
-        title: 'Residuos de versiones anteriores eliminados',
-        body: `Se eliminaron ${c.removed.length} elementos, liberando ${c.freedMB || 0} MB${failNote}.`,
+        title: '已清理旧版本残留',
+        body: `删除 ${c.removed.length} 项，释放 ${c.freedMB || 0} MB${failNote}。`,
         type: 'ok',
       });
       const u = await api.runtimeUsage();
-      $('usageText').textContent = `Total: ${u.totalText} · Recuperable: ${u.reclaimableText} (${u.count} elementos)`;
+      $('usageText').textContent = `共 ${u.totalText} · 可回收 ${u.reclaimableText}（${u.count} 项）`;
     } catch (e) {
-      toast({ title: 'Error en limpieza', body: e.message, type: 'error' });
+      toast({ title: '清理失败', body: e.message, type: 'error' });
     } finally {
       btn.disabled = false;
     }
@@ -2152,8 +2155,8 @@ function bindSettings() {
       const r = await api.rebuildShortcuts().catch(() => ({ ok: false }));
       const fixed = (r && r.fixed) || [];
       toast(fixed.length
-        ? { title: 'Accesos directos reconstruidos', body: fixed.join(', '), type: 'ok' }
-        : { title: 'Accesos directos intactos', body: 'No hay accesos que requieran reconstrucción', type: 'info' });
+        ? { title: '快捷方式已重建', body: fixed.join('、'), type: 'ok' }
+        : { title: '快捷方式都在', body: '没有需要重建的入口', type: 'info' });
     } finally {
       btn.disabled = false;
     }
@@ -2164,26 +2167,26 @@ function bindSettings() {
     const picked = await api.openDir();
     if (!picked) return;
     $('setSharedDir').value = picked;
-    toast({ title: 'Nuevo directorio seleccionado', body: 'Haz clic en «Guardar y migrar» para transferir los archivos existentes', type: 'info' });
+    toast({ title: '已选新目录', body: '点「保存并迁移」把旧文件搬过去', type: 'info' });
   });
   $('btnSaveShared').addEventListener('click', async () => {
     const dir = $('setSharedDir').value.trim();
-    if (!dir) { toast({ title: 'Ingresa o selecciona un directorio primero', type: 'error' }); return; }
+    if (!dir) { toast({ title: '请先填写或浏览目录', type: 'error' }); return; }
     const btn = $('btnSaveShared');
     btn.disabled = true;
     const r = await api.setSharedDir(dir).catch(() => ({ ok: false }));
     btn.disabled = false;
     if (r.ok) {
       const moved = r.oldDir && r.oldDir !== r.newDir;
-      toast({ title: 'Directorio compartido actualizado', body: moved ? 'Los archivos del directorio anterior se migraron con éxito' : 'Guardado', type: 'ok' });
+      toast({ title: '共享目录已更新', body: moved ? '旧目录里已有的文件已迁移到新目录' : '已保存', type: 'ok' });
     } else {
-      toast({ title: 'Error al guardar', body: r.error, type: 'error' });
+      toast({ title: '保存失败', body: r.error, type: 'error' });
     }
   });
 
-  // 一键卸载 ApkStart 本体（取消 .apk 关联 + 启动卸载程序；便携版手动删除）
+  // 一键卸载 Apknative 本体（取消 .apk 关联 + 启动卸载程序；便携版手动删除）
   $('btnUninstall').addEventListener('click', async () => {
-    const ok = window.confirm('¿Seguro que deseas desinstalar Apknative?\n\nSe desasociará la extensión .apk y se eliminará la aplicación. Esta acción no se puede deshacer.');
+    const ok = window.confirm('确定卸载 Apknative？\n\n将取消 .apk 文件关联并移除程序。此操作不可撤销。');
     if (!ok) return;
     const btn = $('btnUninstall');
     btn.disabled = true;
@@ -2191,44 +2194,44 @@ function bindSettings() {
     if (r.ok && r.portable) {
       btn.disabled = false;
       toast({
-        title: 'La versión portable no se puede desinstalar automáticamente',
-        body: `Elimina manualmente la carpeta de la aplicación (${r.exeDir}) y la carpeta de datos (${r.dataDir})`,
+        title: '便携版无法自动卸载',
+        body: `请手动删除程序目录（${r.exeDir}）与数据目录（${r.dataDir}）`,
         type: 'info', sticky: true,
       });
       return;
     }
     if (!r.ok) {
       btn.disabled = false;
-      toast({ title: 'Error al desinstalar', body: r.error, type: 'error' });
+      toast({ title: '卸载失败', body: r.error, type: 'error' });
       return;
     }
-    toast({ title: 'Desinstalando…', body: 'El desinstalador se ha iniciado. Apknative se cerrará en breve', type: 'ok', sticky: true });
+    toast({ title: '正在卸载…', body: '卸载程序已启动，Apknative 即将退出', type: 'ok', sticky: true });
   });
 
   // ARM 兼容镜像下载（带进度 toast）
   $('btnInstallPlay').addEventListener('click', async () => {
     const btn = $('btnInstallPlay');
     btn.disabled = true;
-    const t = toast({ title: 'Iniciando descarga de imagen compatible ARM', body: 'Preparando…', sticky: true, spinner: true, progress: 3 });
+    const t = toast({ title: '开始下载 ARM 兼容镜像', body: '准备中…', sticky: true, spinner: true, progress: 3 });
     const un = api.on('provision:progress', (p) => {
       if (p.component !== 'playimg') return;
-      t.update({ title: 'Descargando imagen compatible ARM', body: p.message || '', progress: p.percent });
+      t.update({ title: '下载 ARM 兼容镜像', body: p.message || '', progress: p.percent });
     });
     try {
       const r = await api.installPlayImage();
       if (r && r.ok) {
-        t.update({ title: 'Imagen compatible ARM lista', body: 'Surtirá efecto tras reiniciar el entorno', progress: 100 });
+        t.update({ title: 'ARM 兼容镜像就绪', body: '重启运行时后生效', progress: 100 });
         setTimeout(() => t.dismiss(), 3000);
         $('compatInstallField').hidden = true;
         refreshStatus();
       } else {
-        t.update({ title: 'Error al descargar imagen compatible', body: (r && r.error) || 'Error desconocido', progress: null });
+        t.update({ title: '兼容镜像下载失败', body: (r && r.error) || '未知错误', progress: null });
         t.dismiss();
-        toast({ title: 'Error al descargar imagen compatible', body: (r && r.error) || 'Error desconocido', type: 'error' });
+        toast({ title: '兼容镜像下载失败', body: (r && r.error) || '未知错误', type: 'error' });
       }
     } catch (e) {
       t.dismiss();
-      toast({ title: 'Error al descargar imagen compatible', body: e.message, type: 'error' });
+      toast({ title: '兼容镜像下载失败', body: e.message, type: 'error' });
     } finally {
       un();
       btn.disabled = false;
@@ -2244,7 +2247,7 @@ function bindSettings() {
     $('compatInstallField').hidden = !on || !!ok;
     if (env.playImage) {
       $('compatImgStatus').textContent = ok
-        ? `Listo (${(env.playImage.size / 1073741824).toFixed(2)} GB)` : 'No descargado';
+        ? `已就绪（${(env.playImage.size / 1073741824).toFixed(2)} GB）` : '未下载';
     }
   })();
   $('btnOpenData').addEventListener('click', async () => {
@@ -2258,7 +2261,7 @@ function bindSettings() {
     if (!picked) return;
     await api.setSettings({ runtime: { dir: picked } });
     $('setRuntimeDir').value = picked;
-    toast({ title: 'Directorio de datos actualizado', body: 'Reinicia Apknative para que surta efecto (los datos anteriores no se moverán automáticamente)', type: 'ok', sticky: true });
+    toast({ title: '数据目录已更新', body: '请重启 Apknative 使其生效（旧数据不会自动搬移）', type: 'ok', sticky: true });
   });
 
   // 安卓数据目录（AVD + 快照）：真正吃盘的那块，单独指到别的盘
@@ -2269,8 +2272,8 @@ function bindSettings() {
       await api.setSettings({ runtime: { avdDir: picked } });
       $('setAvdDir').value = picked;
       toast({
-        title: 'Directorio de datos de Android actualizado',
-        body: 'Reinicia Apknative para que surta efecto. La carpeta .avd del directorio anterior se puede mover al nuevo directorio.',
+        title: '安卓数据目录已更新',
+        body: '请重启 Apknative 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。',
         type: 'ok',
         sticky: true,
       });
@@ -2286,15 +2289,15 @@ function bindSettings() {
 
   $('btnRuntimeStart').addEventListener('click', async () => {
     const el = $('probeResult');
-    el.textContent = 'Iniciando…';
+    el.textContent = '正在启动…';
     const r = await api.runtimeStart();
-    el.textContent = r.ok ? `Listo: ${r.engine}` : `Fallo al iniciar: ${r.error}`;
+    el.textContent = r.ok ? `已就绪：${r.engine}` : `启动失败：${r.error}`;
     refreshStatus();
   });
 
   $('btnRuntimeStop').addEventListener('click', async () => {
     await api.runtimeStop();
-    $('probeResult').textContent = 'Máquina virtual interna detenida';
+    $('probeResult').textContent = '已停止内置虚拟机';
     refreshStatus();
   });
 
@@ -2302,19 +2305,19 @@ function bindSettings() {
     const btn = $('btnAssoc');
     if (btn.dataset.on === '1') {
       await api.assocUnregister();
-      btn.textContent = 'No asociado · Clic para asociar';
+      btn.textContent = '未关联 · 点击开启';
       btn.dataset.on = '0';
-      toast({ title: 'Asociación de archivos .apk cancelada' });
+      toast({ title: '.apk 关联已取消' });
     } else {
       const r = await api.assocRegister();
-      btn.textContent = 'Asociado · Clic para desasociar';
+      btn.textContent = '已关联 · 点击取消';
       btn.dataset.on = '1';
-      toast({ title: 'Asociación de archivos .apk activada', body: r.ok ? 'Ahora al hacer doble clic en un APK se instalará directamente en Apknative' : '', type: r.ok ? 'ok' : 'error' });
+      toast({ title: '.apk 关联已开启', body: r.ok ? '现在双击 APK 会直接安装到 Apknative' : '', type: r.ok ? 'ok' : 'error' });
     }
   });
 }
 
-/* ---------------- Enlace de eventos ---------------- */
+/* ---------------- 事件绑定 ---------------- */
 
 function bindEvents() {
   // 链接统一走系统浏览器
@@ -2365,33 +2368,33 @@ function bindEvents() {
     if (act === 'emulator' || act === 'sysimg' || act === 'accel'
       || act === 'adb' || act === 'qemu' || act === 'iso' || act === 'disk') {
       const r = await runStep(act);
-      if (!r.ok) toast({ title: 'Operación fallida', body: r.error, type: 'error', sticky: true });
+      if (!r.ok) toast({ title: '操作失败', body: r.error, type: 'error', sticky: true });
       return;
     }
     if (act === 'isoImport') {
       const r = await api.importIso();
-      if (r.ok) { toast({ title: 'Imagen de sistema importada', body: r.path, type: 'ok' }); refreshStatus(); }
-      else if (!r.canceled) toast({ title: 'Error al importar', body: r.error, type: 'error' });
+      if (r.ok) { toast({ title: '系统镜像已导入', body: r.path, type: 'ok' }); refreshStatus(); }
+      else if (!r.canceled) toast({ title: '导入失败', body: r.error, type: 'error' });
       return;
     }
     if (act === 'diskImport') {
       const r = await api.importDisk();
-      if (r.ok) { toast({ title: 'Disco virtual importado', body: 'Ahora puedes iniciar el entorno de ejecución', type: 'ok' }); refreshStatus(); }
-      else if (!r.canceled) toast({ title: 'Error al importar', body: r.error, type: 'error' });
+      if (r.ok) { toast({ title: '虚拟磁盘已导入', body: '可直接启动运行时', type: 'ok' }); refreshStatus(); }
+      else if (!r.canceled) toast({ title: '导入失败', body: r.error, type: 'error' });
       return;
     }
     if (act === 'install') { await startInstall(); return; }
     if (act === 'vmStart') {
-      const t = toast({ title: 'Iniciando entorno de ejecución…', body: 'El primer inicio requiere cargar el sistema Android', sticky: true, spinner: true });
+      const t = toast({ title: '正在启动运行时…', body: '首次启动需要引导 Android 系统', sticky: true, spinner: true });
       const r = await api.runtimeStart();
-      if (r.ok) { t.update({ title: 'Entorno de ejecución listo', type: 'ok' }); setTimeout(t.dismiss, 2200); }
-      else t.update({ title: 'Error al iniciar', body: r.error, type: 'error' });
+      if (r.ok) { t.update({ title: '运行时已就绪', type: 'ok' }); setTimeout(t.dismiss, 2200); }
+      else t.update({ title: '启动失败', body: r.error, type: 'error' });
       refreshStatus();
       return;
     }
     if (act === 'vmStop') {
       await api.runtimeStop();
-      toast({ title: 'Sesión del entorno de ejecución finalizada' });
+      toast({ title: '运行时会话已结束' });
       refreshStatus();
     }
   });
@@ -2408,9 +2411,9 @@ function bindEvents() {
     btnSync.disabled = true;
     try {
       await api.syncShared();
-      toast({ title: 'Directorio compartido sincronizado', type: 'ok' });
+      toast({ title: '已同步共享目录', type: 'ok' });
     } catch (_) {
-      toast({ title: 'Error al sincronizar', body: 'Se omite la sincronización cuando el entorno no está listo', type: 'error' });
+      toast({ title: '同步失败', body: '运行时未就绪时会跳过同步', type: 'error' });
     } finally {
       btnSync.disabled = false;
     }
@@ -2484,7 +2487,7 @@ function bindEvents() {
       .map((f) => { try { return api.pathForFile(f); } catch (_) { return null; } })
       .filter((p) => p && /\.apk$/i.test(p));
     if (paths.length) installFiles(paths);
-    else toast({ title: 'Solo se pueden arrastrar archivos .apk', type: 'error' });
+    else toast({ title: '只能拖入 .apk 文件', type: 'error' });
   });
 
   // 主进程事件
@@ -2530,7 +2533,7 @@ function bindEvents() {
   });
 }
 
-/* ---------------- Inicio ---------------- */
+/* ---------------- 启动 ---------------- */
 
 async function init() {
   bindEvents();
@@ -2607,6 +2610,14 @@ function bindLanguagePicker() {
     state.settings = await api.setSettings({ uiLanguage: lang, uiLanguageSelected: true });
     mask.hidden = true;
   };
+  // 默认高亮西班牙语（本仓库的默认界面语言）：直接点「继续」即可，
+  // 不必先选一遍。用户点别的语言会覆盖这个默认值。
+  const def = opts.find((o) => o.dataset.lang === 'es');
+  if (def) {
+    pendingLang = 'es';
+    def.classList.add('active');
+    if (confirm) confirm.disabled = false;
+  }
   if (confirm) confirm.addEventListener('click', () => { if (pendingLang) finish(pendingLang); });
   if ($('langAuto')) $('langAuto').addEventListener('click', () => finish('auto'));
 }
@@ -2624,15 +2635,16 @@ async function maybeShowLanguagePicker() {
   return false;
 }
 
-/* ---------------- Tarjeta de bienvenida ---------------- */
+/* ---------------- 启动欢迎卡 ---------------- */
 
 let startupInfo = null;
 
 function greetingOf(h) {
-  if (h < 5) return 'Buenas noches';
-  if (h < 12) return 'Buenos días';
-  if (h < 19) return 'Buenas tardes';
-  return 'Buenas noches';
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 13) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
 }
 
 function bindWelcome() {
@@ -2662,17 +2674,17 @@ async function maybeShowWelcome() {
   if (!(startupInfo && startupInfo.autostart) && cfg.lastDate === today) return;
 
   const h = new Date().getHours();
-  $('welcomeHi').textContent = `${greetingOf(h)}, bienvenido de nuevo`;
+  $('welcomeHi').textContent = `${greetingOf(h)}，欢迎回来`;
   const ver = (startupInfo && startupInfo.version) || (state.status && state.status.version) || '';
   const ready = state.status && state.status.ready;
-  $('welcomeSub').textContent = `Apknative${ver ? ` v${ver}` : ''} · ${ready ? 'Entorno listo, haz clic para abrir' : 'El entorno se preparará automáticamente según sea necesario'}`;
+  $('welcomeSub').textContent = `Apknative${ver ? ` v${ver}` : ''} · ${ready ? '运行时就绪，点开即用' : '运行时会按需自动准备'}`;
 
   const apps = (state.apps || []).length;
   const dev = $('statusDevice') ? $('statusDevice').textContent.trim() : '';
   const chips = [
-    { k: String(apps), v: 'Apps instaladas' },
-    { k: ready ? 'Listo' : 'En espera', v: 'Entorno Android' },
-    { k: dev ? dev.replace(/^.*?(\d+)/, '$1') : '—', v: 'Dispositivo / Puerto' },
+    { k: String(apps), v: '已装应用' },
+    { k: ready ? '就绪' : '待命', v: '安卓运行时' },
+    { k: dev ? dev.replace(/^.*?(\d+)/, '$1') : '—', v: '设备 / 端口' },
   ];
   $('welcomeStats').innerHTML = chips
     .map((c) => `<div class="welcome-stat"><b>${esc(c.k)}</b><span>${esc(c.v)}</span></div>`)
@@ -2692,20 +2704,20 @@ function renderWelcomeTips() {
   const apps = (state.apps || []).length;
   const tips = [];
   if (lastUpdate && lastUpdate.hasUpdate) {
-    tips.push(`Nueva versión disponible: <b>${esc(lastUpdate.tag || '')}</b>. Actualiza en «Configuración → Actualización».`);
+    tips.push(`发现新版本 <b>${esc(lastUpdate.tag || '')}</b>，可在「设置 → 软件更新」一键更新`);
   }
   if (!apps) {
-    tips.push('Arrastra un archivo APK a la ventana para instalarlo; se creará un acceso directo en el escritorio.');
+    tips.push('把 APK 拖进窗口就能安装，装完会自动生成桌面图标');
   } else {
-    tips.push('Haz doble clic en una tarjeta de app para ejecutarla en ventana independiente; puedes rotar, escalar o cerrar arriba.');
+    tips.push('双击应用卡片即可在独立窗口中运行，右上角可旋转 / 缩放 / 关闭');
   }
-  tips.push('Cerrar la ventana solo sale de esa app; el entorno Android permanecerá activo para inicios posteriores más rápidos.');
+  tips.push('关窗口只是退出那个应用，安卓环境会留着，下次点开更快');
   box.innerHTML = tips
     .map((t, i) => `<div class="welcome-tip"><i>${i + 1}</i><span>${t}</span></div>`)
     .join('');
 }
 
-/* ---------------- Autodiagnóstico del entorno ---------------- */
+/* ---------------- 环境自检 ---------------- */
 
 let envBusy = false;
 
@@ -2732,7 +2744,7 @@ function renderEnvCheck(r) {
   if (chip) {
     const errs = issues.filter((i) => i.severity === 'error').length;
     chip.hidden = issues.length === 0;
-    chip.textContent = errs ? `${errs} por corregir` : `${issues.length} advertencias`;
+    chip.textContent = errs ? `${errs} 项待修复` : `${issues.length} 项提示`;
     chip.className = `status-chip${errs ? ' err' : ''}`;
     chip.title = issues.map((i) => i.title).join('；');
   }
@@ -2742,9 +2754,9 @@ function renderEnvCheck(r) {
     box.innerHTML = `
       <div class="env-check-ok">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
-        <span>Autodiagnóstico del entorno superado: no se encontraron problemas que afecten la ejecución.</span>
+        <span>环境自检通过，没有发现会影响运行的问题。</span>
         <span style="flex:1"></span>
-        <button class="btn ghost sm" id="btnEnvRecheck">Reexaminar</button>
+        <button class="btn ghost sm" id="btnEnvRecheck">重新检查</button>
       </div>`;
     const re = $('btnEnvRecheck');
     if (re) re.addEventListener('click', selfCheck);
@@ -2755,12 +2767,12 @@ function renderEnvCheck(r) {
   box.hidden = false;
   box.innerHTML = `
     <div class="env-check-head">
-      <span class="ec-title">Autodiagnóstico del entorno</span>
-      ${errs ? `<span class="ec-count">${errs} grave${errs > 1 ? 's' : ''}</span>` : ''}
-      ${warns ? `<span class="ec-count warn">${warns} aviso${warns > 1 ? 's' : ''}</span>` : ''}
+      <span class="ec-title">环境自检</span>
+      ${errs ? `<span class="ec-count">${errs} 个严重</span>` : ''}
+      ${warns ? `<span class="ec-count warn">${warns} 个提示</span>` : ''}
       <span class="ec-spacer"></span>
-      <button class="btn ghost sm" id="btnEnvRecheck">Reexaminar</button>
-      <button class="btn primary sm" id="btnEnvFixAll">Reparar todo en un clic</button>
+      <button class="btn ghost sm" id="btnEnvRecheck">重新检查</button>
+      <button class="btn primary sm" id="btnEnvFixAll">一键修复全部</button>
     </div>
     <div class="env-check-list">
       ${issues.map((i) => `
@@ -2806,19 +2818,19 @@ async function fixIssue(issue) {
       const r = await api.installVcRedist().catch(() => ({ ok: false }));
       if (!r.ok && r.reason === 'no-installer') {
         api.openExternal('https://learn.microsoft.com/zh-CN/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022');
-        toast({ title: 'Instalador integrado no encontrado', body: 'Se abrió la página oficial de descarga de Microsoft. Descarga la versión x64', type: 'info' });
+        toast({ title: '未找到内置安装包', body: '已打开微软官方下载页，请下载 x64 版本', type: 'info' });
         break;
       }
       toast(r.ok
-        ? { title: 'VC++ Runtime instalado', type: 'ok' }
-        : { title: 'Instalación no completada', body: r.error || 'Intenta de nuevo', type: 'error' });
+        ? { title: 'VC++ 运行库已安装', type: 'ok' }
+        : { title: '安装未完成', body: r.error || '请重试', type: 'error' });
       break;
     }
     case 'virtualization': {
-      const t = toast({ title: 'Habilitando aceleración por hardware…', body: 'Haz clic en «Sí» en la ventana emergente', sticky: true, spinner: true });
+      const t = toast({ title: '正在开启硬件加速…', body: '请在弹出的窗口点「是」', sticky: true, spinner: true });
       const r = await api.enableVirtualization().catch(() => ({ ok: false }));
       if (r.ok) {
-        t.update({ title: 'Aceleración por hardware habilitada', body: r.restartNeeded ? 'Reinicia la computadora para obtener el mejor rendimiento' : (r.note || ''), type: 'ok' });
+        t.update({ title: '硬件加速已启用', body: r.restartNeeded ? '请重启电脑以获得最佳性能' : (r.note || ''), type: 'ok' });
         setTimeout(t.dismiss, 3200);
       } else if (r.manual) {
         // 商店（MSIX）版：包固定 mediumIL，通常拿不到管理员授权。
@@ -2827,15 +2839,15 @@ async function fixIssue(issue) {
         t.dismiss();
         await api.openWindowsFeatures?.().catch(() => null);
         toast({
-          title: 'Se requiere activación manual (solo una vez)',
-          body: r.note || 'En la ventana que se abrió, marca «Plataforma de hipervisor de Windows», haz clic en Aceptar y reinicia la computadora.',
+          title: '需要手动开启一次（仅此一次）',
+          body: r.note || '在打开的窗口里勾选「Windows 虚拟机监控程序平台」，确定后重启电脑。',
           type: 'info',
           sticky: true,
         });
         // 自动提权走不通时，同步把图文教程打开，避免用户对着系统窗口不知道勾哪个
         openManualForIssue(issue, 'fix-failed');
       } else if (r.cancelled) {
-        t.update({ title: 'Cancelado', body: r.error || 'No se obtuvieron permisos de administrador; no se realizaron cambios.', type: 'info', spinner: false });
+        t.update({ title: '已取消', body: r.error || '没有拿到管理员授权，硬件加速没有改动。', type: 'info', spinner: false });
         setTimeout(t.dismiss, 4200);
       } else {
         failFix(issue, t, r.error || r.note || '未能开启硬件加速，已打开对应教程');
@@ -2845,24 +2857,24 @@ async function fixIssue(issue) {
     case 'disk': {
       // 主进程会弹出原生确认框（含可释放空间预览），这里不再重复 confirm
       const r = await api.runtimeCleanup({ apply: true }).catch(() => null);
-      if (!r) { toast({ title: 'Error en limpieza', body: 'Intenta de nuevo', type: 'error' }); break; }
+      if (!r) { toast({ title: '清理失败', body: '请重试', type: 'error' }); break; }
       if (r.cancelled) break;
-      toast({ title: 'Limpieza completada', body: `Se liberaron aprox. ${((r.saved || 0) / 1048576).toFixed(0)} MB`, type: 'ok' });
+      toast({ title: '清理完成', body: `释放约 ${((r.saved || 0) / 1048576).toFixed(0)} MB`, type: 'ok' });
       break;
     }
     case 'path': {
-      toast({ title: 'Se recomienda usar una ruta solo con caracteres ASCII', body: 'Modifica el «Directorio de datos del entorno» en Configuración → Integración del sistema y reinicia.', type: 'info', sticky: true });
+      toast({ title: '建议改到纯英文目录', body: '在 设置 → 系统集成 里修改「运行时数据目录」，再重启软件。', type: 'info', sticky: true });
       openSettings();
       break;
     }
     case 'deploy': {
-      toast({ title: 'Instalando componentes faltantes del entorno…', type: 'info', sticky: true, spinner: true });
+      toast({ title: '正在补齐缺失的运行时组件…', type: 'info', sticky: true, spinner: true });
       await deployAll();
       break;
     }
     case 'lock': {
       const r = await api.clearLocks().catch(() => ({ ok: false }));
-      toast(r.ok ? { title: 'Archivos de bloqueo residuales eliminados', type: 'ok' } : { title: 'Error al limpiar', body: r.error, type: 'error' });
+      toast(r.ok ? { title: '已清理残留锁文件', type: 'ok' } : { title: '清理失败', body: r.error, type: 'error' });
       break;
     }
     // ---- 自动检测（自动 debug）新增的修复动作 ----
@@ -2986,7 +2998,7 @@ async function fixIssue(issue) {
       break;
     }
     default:
-      toast({ title: 'Reparación automática no disponible por ahora', body: issue.hint || '', type: 'info' });
+      toast({ title: '暂不支持自动修复', body: issue.hint || '', type: 'info' });
   }
   // 修复后重新自检，刷新横幅与状态
   setTimeout(selfCheck, 600);
@@ -3005,5 +3017,5 @@ async function fixAllIssues(issues) {
 
 init().catch((e) => {
   console.error(e);
-  toast({ title: 'Error de inicialización', body: e.message, type: 'error', sticky: true });
+  toast({ title: '初始化失败', body: e.message, type: 'error', sticky: true });
 });

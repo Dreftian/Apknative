@@ -1,156 +1,138 @@
-# ApkStart 商店上传操作单（照抄版）
+# Guía de carga a la Store de Apknative (para copiar y pegar)
 
-> 按 Partner Center 页面顺序排列。标 **[复制]** 的段落直接粘，标 **[上传]** 的从本地选文件。
-> 全程约 15 分钟。唯一需要你动脑的地方是第 2 步抄两个身份值。
-
----
-
-## 0. 前置检查
-
-- [ ] `dist/store/ApkStart_0.6.4.0_x64.msix` 存在，约 1.5 GB
-- [ ] 包里身份已换成你的真实值（见第 2 步；当前仍是占位 `RoutineMiku.ApkStart`）
-- [ ] 隐私政策有可公开访问的 URL
+> Ordenada según las páginas de Partner Center. Los bloques marcados **[Copiar]** se pegan tal cual; los marcados **[Subir]** se seleccionan desde un archivo local.
+> El proceso completo tarda unos 15 minutos. Lo único que requiere atención es el paso 2: copiar los dos valores de identidad.
 
 ---
 
-## 1. 新建产品
+## 0. Comprobación previa
 
-1. <https://partner.microsoft.com/dashboard> 登录
+- [ ] `dist/store/Apknative_1.0.0.0_x64.msix` existe, ~1,5 GB
+- [ ] La identidad del paquete ya tiene los valores reales (ver paso 2; actualmente `RoutineMiku.ApkStart`)
+- [ ] La política de privacidad tiene una URL accesible públicamente
+
+---
+
+## 1. Crear el producto
+
+1. Inicia sesión en <https://partner.microsoft.com/dashboard>
 2. **Apps and games → New product → MSIX or PWA app**
-3. 产品名：`ApkStart`
-   - 被占用就换 `ApkStart 安卓应用运行器`（只影响展示，不影响包身份）
+3. Nombre del producto: `Apknative`
+   - Si está ocupado, usa `Apknative Ejecutor de aplicaciones Android` (solo afecta la presentación, no la identidad del paquete)
 
 ---
 
-## 2. 取身份值（**关键**）
+## 2. Obtener los valores de identidad (**clave**)
 
-**Product management → Product identity**，整行复制：
+**Product management → Product identity**; copia la línea completa:
 
 ```
 Package/Identity/Name       = RoutineMiku.ApkStart
 Package/Identity/Publisher  = CN=58CA1DED-8AB3-4D0D-AF50-62C9B781AA4D
 ```
 
-> 已确认（2026-11-16），**这两个值已经是 `build/msix.js` 与 `electron-builder.yml`
-> 的默认值**，直接跑 `node build/msix.js` 打出来的就是正确身份。
-> 另外 `build/msix.js` 加了一道守卫：Publisher 里没有 `58CA1DED` 时直接退出（退出码 3），
-> 避免再用占位身份覆盖掉已经正确的包（此前 `dist/release/ApkStart 0.5.0.appx`
-> 就是这样被打成占位身份的废包）。
-> 若日后 Partner Center 里显示的值与此不同，重跑：
+> Confirmado (2026-11-16): **estos dos valores ya son los predeterminados de `build/msix.js` y `electron-builder.yml`**; al ejecutar `node build/msix.js` se genera la identidad correcta.
+> Además, `build/msix.js` incluye una protección: si Publisher no contiene `58CA1DED`, termina con código 3, para no volver a empaquetar con una identidad de marcador (ya ocurrió antes con un paquete de una versión anterior, que quedó inservible).
+> Si en el futuro Partner Center muestra valores distintos, vuelve a ejecutar:
 >
 > ```powershell
 > node build/msix.js --identity "RoutineMiku.ApkStart" --publisher "CN=58CA1DED-8AB3-4D0D-AF50-62C9B781AA4D"
 > ```
 
-打包完我会核对：清单身份逐字一致、`Version="0.6.4.0"`、7 张 Assets 的 md5 与 `build/store-assets` 一致。
-**在第 2 步完成前不要上传**，占位身份会被直接拒收。
+Al terminar el empaquetado se verifica: identidad del manifiesto idéntica, `Version="1.0.0.0"` y md5 de los 7 Assets de `build/store-assets`.
+**No subas el paquete antes de completar el paso 2**; una identidad de marcador se rechaza de inmediato.
 
 ---
 
-## 3. Packages — 上传
+## 3. Packages — subir el paquete
 
 **Packages → Upload package**
 
-- **[上传]** `D:\apkstart-dsh\apkstart\dist\store\ApkStart_0.6.4.0_x64.msix`
-- 上传约 891 MB，按你的上行带宽可能要 5–20 分钟，别刷新页面
-- 校验通过后会出现「Package accepted」
+- **[Subir]** `dist/store/Apknative_1.0.0.0_x64.msix`
+- La subida es de unos 1,5 GB; según tu ancho de banda de subida puede tardar entre 5 y 20 minutos. No actualices la página.
+- Cuando pase la validación aparecerá «Package accepted».
 
-常见报错：
-| 报错 | 原因 |
+Errores comunes:
+
+| Error | Causa |
 |---|---|
-| `0x800B0109` | Publisher 与签名不匹配 → 身份值抄错，回第 2 步 |
-| `0x80080204` | 清单结构不合法 → 用当前 `build/msix.js` 重打包（`Square71/310` 必须在 `DefaultTile`） |
-| `Invalid package identity name` | `Name` 里有空格或大小写不符 |
+| `0x800B0109` | El Publisher no coincide con la firma → valor de identidad mal copiado; vuelve al paso 2 |
+| `0x80080204` | Estructura del manifiesto no válida → vuelve a empaquetar con el `build/msix.js` actual (`Square71/310` debe estar en `DefaultTile`) |
+| `Invalid package identity name` | El `Name` tiene espacios o no respeta mayúsculas y minúsculas |
 
 ---
 
-## 4. Store listing — 英文（默认语言）
+## 4. Store listing — Español (idioma predeterminado)
 
-**Short description**（≤100 字符）**[复制]**
+**Short description** (≤100 caracteres) **[Copiar]**
 ```
-Run Android apps on Windows by double-clicking an APK. Each app gets its own window.
-```
-
-**Description** **[复制]**
-`docs/store-listing.md` 第 3 节的 English 段落（从 `ApkStart turns Android apps...` 到 `No network access is needed afterwards.`）
-
-**Product features**（最多 20 条，逐条粘贴）**[复制]**
-```
-Double-click an APK to install it — no emulator UI, no setup
-Each app gets its own Desktop and Start menu shortcut with its real icon
-Apps run in their own window, with full-screen and resizable window mode
-Portrait and landscape apps are detected and filled to the correct aspect ratio
-Windows Search finds installed Android apps by name
-A shared folder syncs both ways between Windows and /sdcard/ApkStartShared
-The full runtime ships in the package — nothing executable is downloaded at runtime
-Shell has zero third-party dependencies; the runtime starts on demand and is reclaimed when idle
-No virtual network adapter and no kernel driver — Android uses the host connection
-Runtime permissions are granted automatically; crashed apps are retried
+Ejecuta apps Android en Windows con doble clic en un APK. Cada app en su propia ventana.
 ```
 
-**Screenshots**（≥1 张，1366×768 以上）**[上传]**
+**Description** **[Copiar]**
+`docs/store-listing.md`, sección 3, bloque «Español (Latinoamérica)» (desde `Apknative convierte las apps Android...` hasta `...compras dentro de la app.`)
+
+**Product features** (máximo 20; pega una por una) **[Copiar]**
+```
+Instala un APK con doble clic, sin abrir la interfaz de un emulador
+Cada app crea su propio icono en el Escritorio y su acceso en el Menú Inicio
+Cada app se ejecuta en su propia ventana, con pantalla completa y tamaño recordado
+Detecta apps verticales y horizontales y las ajusta a la proporción correcta
+La búsqueda de Windows encuentra por nombre las apps Android instaladas
+Carpeta compartida con sincronización bidireccional entre Windows y Android
+El runtime completo va incluido; no se descarga contenido ejecutable al usarlo
+Runtime bajo demanda y liberado en reposo; contenedor ligero con dependencias mínimas
+Sin adaptador de red virtual ni controlador de kernel: usa la conexión del equipo
+Concede permisos del runtime automáticamente y reintenta las apps que se cierran
+```
+
+**Screenshots** (≥1, 1366×768 o mayor) **[Subir]**
 1. `docs/store-shots/1-main.png`
 2. `docs/store-shots/2-window.png`
 
-**Store logos**：可跳过（图标已在 MSIX 的 `Assets/` 里，包内 7 张齐全）
+**Store logos**: se puede omitir (los iconos ya están en `Assets/` del MSIX; los 7 están completos)
 
 ---
 
-## 5. Store listing — 中文（简体）
+## 5. Store listing — English (opcional)
 
-在产品语言里添加 **Chinese (Simplified)**，然后：
-
-**简短描述** **[复制]**
-```
-双击 APK 即可在 Windows 上运行安卓应用：独立窗口、桌面图标、运行时内置，装完即用。
-```
-
-**详细描述** **[复制]**
-`docs/store-listing.md` 第 3 节的「中文」整段
-
-**功能列表** **[复制]**
-`docs/store-listing.md` 第 4 节的 10 条
-
-**截图**：同上两张（可复用）
+Si agregas **English (United States)** como idioma adicional, traduce los mismos campos de la sección 4. Este repositorio no mantiene una copia en inglés del listing.
 
 ---
 
 ## 6. Properties
 
-- **Category**：Developer tools → **Utilities & tools**
-- **System requirements** **[复制]**
+- **Category**: Developer tools → **Utilities & tools**
+- **System requirements** **[Copiar]**
 ```
-Windows 10 version 2004 (build 19041) or later, x64. "Virtual Machine Platform"
-(Windows Hypervisor Platform) must be enabled for hardware acceleration.
-8 GB RAM recommended; ~4 GB free disk space for the system image.
+Windows 10 versión 2004 (build 19041) o posterior, x64. Para la aceleración por hardware hay que activar «Plataforma de hipervisor de Windows» (Windows Hypervisor Platform). Se recomiendan 8 GB de RAM y unos 4 GB de espacio libre para la imagen del sistema.
 ```
-- **Privacy policy URL** **[复制]**
+- **Privacy policy URL** **[Copiar]**
   ```
-  https://github.com/RoutineMiku/apkstart/blob/main/docs/privacy.md
+  https://github.com/Dreftian/Apknative/blob/main/docs/privacy.md
   ```
-  （已合入 `main`，无需再处理分支可见性）
-- **Support contact**：填你的邮箱 + `https://github.com/RoutineMiku/apkstart/issues`
+  (ya está en `main`; no hace falta gestionar visibilidad de ramas)
+- **Support contact**: tu correo + `https://github.com/Dreftian/Apknative/issues`
 
 ---
 
-## 7. Age ratings（IARC 问卷）
+## 7. Age ratings (cuestionario IARC)
 
-- 应用本身不含内容，但**可运行第三方安卓应用** → 勾选「用户可以访问第三方内容」
-- 不含用户生成内容分享、不含社交、不含位置共享、不含内购
-- 一般得到 3+ / Everyone
-
----
-
-## 8. Submission options → Notes for certification **[复制]**
-
-`docs/store-listing.md` 第 6 节整段（英文），核心是说明：内置模拟器与镜像随包分发、
-运行时不下载可执行内容、首次启动只做本地解压、WHPX 来自 Windows 本身。
+- La app no contiene contenido propio, pero **puede ejecutar apps Android de terceros** → marca «los usuarios pueden acceder a contenido de terceros»
+- Sin contenido generado por usuarios, sin funciones sociales, sin ubicación y sin compras dentro de la app
+- Normalmente resulta 3+ / Everyone
 
 ---
 
-## 9. 提交
+## 8. Submission options → Notes for certification **[Copiar]**
+
+`docs/store-listing.md`, sección 6 completa (en español). Lo esencial: el emulador y la imagen van dentro del paquete, en tiempo de ejecución no se descarga contenido ejecutable, el primer inicio solo descomprime localmente y WHPX forma parte de Windows.
+
+---
+
+## 9. Enviar
 
 **Review and publish → Submit for certification**
 
-- 首个包通常 1–3 个工作日
-- 被拒最常见的原因：截图与界面不符、隐私政策 404、certification notes 太简略——这三项本单都已覆盖
+- El primer paquete suele tardar de 1 a 3 días hábiles
+- Los motivos de rechazo más comunes: capturas que no coinciden con la interfaz, política de privacidad con 404 y notas de certificación demasiado breves; esta guía cubre los tres.

@@ -2,7 +2,7 @@
 /**
  * 驱动（兼容补丁）扩展模块。
  *
- * 背景：ApkStart 用的是官方 emulator + 固定镜像，但「能不能跑起来」非常吃机器：
+ * 背景：Apknative 用的是官方 emulator + 固定镜像，但「能不能跑起来」非常吃机器：
  * 老显卡的 GLES 只到 3.1、没有 WHPX 只能走 TCG、某些核显 + 老驱动一开 host 渲染就崩……
  * 这些差异没法靠一份默认参数覆盖所有机器，而发版周期又跟不上用户的机器型号。
  *
@@ -24,7 +24,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const DRIVER_FORMAT = 'apkstart-driver/1';
+const DRIVER_FORMAT = 'apknative-driver/1';
+// 旧版（ApkStart 时代）导出的驱动文件用的是 apkstart-driver/1。
+// 读取时一并接受，用户已经做好的兼容补丁不会因为改品牌名而失效。
+const DRIVER_FORMATS = new Set([DRIVER_FORMAT, 'apkstart-driver/1']);
 const MAX_DRIVER_BYTES = 256 * 1024;
 const MAX_DRIVERS = 200;
 
@@ -57,8 +60,8 @@ const FORBIDDEN_ARGS = {
   '-datadir': '会改 AVD 落点，破坏多实例隔离',
   '-sysdir': '会改系统镜像来源',
   '-partition-size': '会改数据分区大小，请走设置页',
-  '-avd': 'AVD 名由 ApkStart 管理',
-  '-port': '端口由 ApkStart 动态分配',
+  '-avd': 'AVD 名由 Apknative 管理',
+  '-port': '端口由 Apknative 动态分配',
   '-http-proxy': '代理请走系统设置',
 };
 
@@ -285,7 +288,7 @@ function validateDriver(raw, { file = '' } = {}) {
   const where = file ? `${file}: ` : '';
   if (!isObj(raw)) return { ok: false, errors: [`${where}驱动必须是 JSON 对象`], driver: null };
 
-  if (raw.format !== DRIVER_FORMAT) {
+  if (!DRIVER_FORMATS.has(raw.format)) {
     errors.push(`${where}format 必须是 "${DRIVER_FORMAT}"（当前 ${JSON.stringify(raw.format)}）`);
   }
   const id = String(raw.id || '').trim();
@@ -598,7 +601,7 @@ function templateFromHost(host = {}, { name = '我的机器' } = {}) {
     name: `${name} 兼容补丁`,
     version: '1.0.0',
     author: '',
-    description: '由 ApkStart「导出本机模板」生成：match 已经按这台机器填好，按需修改 effect 即可。',
+    description: '由 Apknative「导出本机模板」生成：match 已经按这台机器填好，按需修改 effect 即可。',
     priority: 0,
     match: {
       platform: host.platform || process.platform,

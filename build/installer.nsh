@@ -12,12 +12,12 @@
 ; $DESKTOP 走 SHGetFolderPath，能正确跟随桌面的重定向路径；写成幂等操作，
 ; 和 electron-builder 的重复执行也只是覆盖同一个 .lnk。
 !macro customInstall
-  DetailPrint "Creando accesos directos en el escritorio…"
+  DetailPrint "Creando acceso directo en el escritorio…"
   CreateShortcut "$DESKTOP\Apknative.lnk" "$INSTDIR\Apknative.exe" "" "$INSTDIR\Apknative.exe" 0 \
-    SW_SHOWNORMAL "" "Apknative — Ejecutar aplicaciones Android en Windows"
+    SW_SHOWNORMAL "" "Apknative — Ejecuta apps Android directamente en tu PC"
   CreateDirectory "$SMPROGRAMS\Apknative"
   CreateShortcut "$SMPROGRAMS\Apknative\Apknative.lnk" "$INSTDIR\Apknative.exe" "" "$INSTDIR\Apknative.exe" 0 \
-    SW_SHOWNORMAL "" "Apknative — Ejecutar aplicaciones Android en Windows"
+    SW_SHOWNORMAL "" "Apknative — Ejecuta apps Android directamente en tu PC"
 !macroend
 
 !macro customUnInstall
@@ -25,15 +25,10 @@
   Delete "$DESKTOP\Apknative.lnk"
   Delete "$SMPROGRAMS\Apknative\Apknative.lnk"
   RMDir "$SMPROGRAMS\Apknative"
-  ; 清理旧版 ApkStart 快捷方式（如果有）
-  Delete "$DESKTOP\ApkStart.lnk"
-  Delete "$SMPROGRAMS\ApkStart\ApkStart.lnk"
-  RMDir "$SMPROGRAMS\ApkStart"
 
-  DetailPrint "Cerrando procesos residuales de Apknative…"
+  DetailPrint "Cerrando procesos de Apknative que sigan abiertos…"
   ; /F 强杀 /T 连带子进程。进程不存在时 taskkill 返回 128，忽略即可。
   nsExec::Exec 'taskkill.exe /F /T /IM Apknative.exe'
-  nsExec::Exec 'taskkill.exe /F /T /IM ApkStart.exe'
   nsExec::Exec 'taskkill.exe /F /T /IM qemu-system-x86_64.exe'
   nsExec::Exec 'taskkill.exe /F /T /IM qemu-system-i386.exe'
   nsExec::Exec 'taskkill.exe /F /T /IM emulator.exe'

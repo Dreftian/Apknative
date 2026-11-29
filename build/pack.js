@@ -1,12 +1,12 @@
 'use strict';
 /**
- * 便携版打包：产出 dist/ApkStart-win64-portable/
- *   ApkStart.exe（electron.exe 改名 + 写入图标/版本资源）+ resources/app（本应用源码）
+ * 便携版打包：产出 dist/Apknative-win64-portable/
+ *   Apknative.exe（electron.exe 改名 + 写入图标/版本资源）+ resources/app（本应用源码）
  * 无需安装器，解压即用。
  *
  * --full（或 APKSTART_PACK_FULL=1）时产出「完整版」：
  *   额外把 build/runtime 复制进 resources/runtime，解压即用、首次启动不需要下载任何东西。
- *   输出目录默认 dist/ApkStart-v<版本>-win64-full，不会覆盖轻量版。
+ *   输出目录默认 dist/Apknative-v<版本>-win64-full，不会覆盖轻量版。
  */
 const fs = require('fs');
 const path = require('path');

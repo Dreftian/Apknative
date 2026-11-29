@@ -35,7 +35,7 @@ const DICTS = {
 
 /** 支持的语言清单（供设置界面下拉与首次选择引导使用）。 */
 const LANGUAGES = [
-  { code: 'auto', label: '跟随系统 / Follow system' },
+  { code: 'auto', label: 'Seguir el sistema / Follow system' },
   { code: 'zh', label: '简体中文' },
   { code: 'en', label: 'English' },
   { code: 'ru', label: 'Русский' },
@@ -48,7 +48,7 @@ const LANGUAGES = [
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
-let lang = 'zh';
+let lang = 'es';
 let dict = {};
 let patterns = null;
 let literalKeys = null;
@@ -68,7 +68,7 @@ function normalizeLang(loc) {
   return '';
 }
 
-/** 从系统语言列表里挑一个受支持的语言；都不匹配时落到英文（与历史行为一致）。 */
+/** 从系统语言列表里挑一个受支持的语言；都不匹配时落到西班牙语（本仓库的默认界面语言）。 */
 function pickSystemLang(list) {
   const arr = Array.isArray(list) ? list : [list];
   // 按系统语言优先级取第一个受支持的语言
@@ -76,7 +76,7 @@ function pickSystemLang(list) {
     const n = normalizeLang(item);
     if (n) return n;
   }
-  return 'en';
+  return 'es';
 }
 
 /**
@@ -98,7 +98,7 @@ function resolveLanguage(setting, systemLanguages) {
 
 function setLanguage(next) {
   const n = normalizeLang(next);
-  lang = n || 'zh';
+  lang = n || 'es';
   dict = DICTS[lang] || {};
   patterns = null;
   literalKeys = null;

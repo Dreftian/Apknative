@@ -1,70 +1,86 @@
-# ApkStart 隐私政策 / Privacy Policy
+# Política de privacidad de Apknative / Privacy Policy
 
-最后更新：2026-11-16
+Última actualización: 2026-11-22
 
-## 简体中文
+## Español (Latinoamérica)
 
-ApkStart 是一个在本机运行的 Android 应用运行器。我们的原则很简单：**不收集、不上传、不分享你的个人数据。**
+Apknative es un ejecutor de aplicaciones Android que funciona en tu equipo. Nuestro principio es simple: **no recopilamos, no subimos y no compartimos tus datos personales.**
 
-### 1. 我们不收集什么
+### 1. Qué no recopilamos
 
-- 不收集账号、姓名、邮箱、手机号等身份信息（本应用没有账号系统）。
-- 不收集设备标识符、广告 ID、位置信息。
-- 不集成任何统计、埋点、崩溃上报或广告 SDK。
-- 不向我们的服务器发送任何数据（本应用没有自有服务器）。
+- No recopilamos cuentas, nombres, correos electrónicos ni números de teléfono (la aplicación no tiene sistema de cuentas).
+- No recopilamos identificadores del dispositivo, identificadores de publicidad ni ubicación.
+- No integramos SDK de estadísticas, telemetría, informes de fallos ni publicidad.
+- No enviamos datos a ningún servidor propio (la aplicación no tiene servidores propios).
 
-### 2. 本机保存的数据
+### 2. Datos guardados en el equipo
 
-以下数据只保存在你自己的电脑上，不会离开设备：
+Los siguientes datos solo se guardan en tu computadora y nunca salen del dispositivo:
 
-| 位置 | 内容 |
+| Ubicación | Contenido |
 |---|---|
-| `%USERPROFILE%\ApkStart\data` | 安卓系统镜像、已安装应用、应用数据、快照 |
-| `%USERPROFILE%\ApkStartShared` | 与安卓 `/sdcard/ApkStartShared` 双向同步的共享文件夹 |
+| `%APPDATA%\apknative` (instalador / portable) | Imagen del sistema Android, apps instaladas, datos de las apps e instantáneas |
+| `%USERPROFILE%\Apknative\data` (versión de Microsoft Store) | Los mismos datos, fuera de AppData para evitar la virtualización de escritura de MSIX |
+| `%USERPROFILE%\ApknativeShared` | Carpeta compartida con sincronización bidireccional con `/sdcard/ApknativeShared` dentro de Android |
 
-卸载 Microsoft Store 版本不会自动删除上述目录；你可以随时手动删除。
+Desinstalar la versión de Microsoft Store no borra automáticamente esas carpetas; puedes eliminarlas manualmente cuando quieras.
 
-### 3. 联网行为
+### 3. Comportamiento de red
 
-- **Microsoft Store 版**：安装包已内置全部运行时，首次启动只做本地解压，不下载任何可执行内容；应用更新由 Microsoft Store 负责。
-- **安装包 / 便携版**：仅在「检查更新」时访问 GitHub / Gitee 的 Release 列表；轻量版首次启动会从项目 Release 下载运行时压缩包。请求只包含版本号与下载所需的标准 HTTP 头。
-- 安卓应用自身的网络访问由该应用决定，走 QEMU 用户态 NAT 复用主机网络，ApkStart 不做内容审查或转发留存。
+- **Versión de Microsoft Store**: el paquete incluye todo el runtime; el primer inicio solo extrae archivos localmente y no descarga contenido ejecutable. Las actualizaciones las entrega Microsoft Store.
+- **Instalador / portable**: solo se consultan las releases de GitHub al usar «Buscar actualizaciones»; la versión ligera descarga el paquete de runtime desde las releases del proyecto en el primer inicio. Las solicitudes contienen únicamente la versión y los encabezados HTTP estándar necesarios para la descarga.
+- El acceso a la red de las apps Android lo decide cada app. El tráfico usa NAT en modo usuario de QEMU sobre la red del equipo; Apknative no inspecciona ni conserva su contenido.
 
-### 4. 第三方
+### 4. Terceros
 
-你通过 ApkStart 运行的安卓应用由各自的开发者提供，其数据处理行为适用各自的隐私政策。ApkStart 不控制也不代表这些第三方应用。
+Las apps Android que ejecutas con Apknative las proporcionan sus propios desarrolladores y se rigen por sus propias políticas de privacidad. Apknative no controla ni representa a esas apps de terceros.
 
-### 5. 儿童
+### 5. Menores
 
-本应用不面向 13 岁以下儿童，也不会有意收集儿童信息。
+La aplicación no está dirigida a menores de 13 años y no recopila información de menores de forma intencional.
 
-### 6. 变更与联系
+### 6. Cambios y contacto
 
-政策如有变更，会更新本页面并修改「最后更新」日期。
-问题请提交 issue 到 https://github.com/RoutineMiku/apkstart/issues
+Si la política cambia, se actualizará esta página y la fecha de «Última actualización».
+Para preguntas o problemas, abre un issue en <https://github.com/Dreftian/Apknative/issues>.
 
 ---
 
 ## English
 
-ApkStart is a locally-running Android app runner. Our principle is simple: **we do not collect, upload, or share your personal data.**
+Apknative is a locally running Android app runner. Our principle is simple: **we do not collect, upload, or share your personal data.**
+
+### 1. What we do not collect
 
 - No account system, no identity data, no device identifiers, no advertising ID, no location.
 - No analytics, telemetry, crash-reporting, or advertising SDKs.
-- No data is sent to any server operated by us — we do not operate one.
+- No data is sent to any server operated by us; we do not operate one.
 
-Local data (never leaves your device):
+### 2. Data stored on your device
 
 | Path | Content |
 |---|---|
-| `%USERPROFILE%\ApkStart\data` | Android system image, installed apps, app data, snapshots |
-| `%USERPROFILE%\ApkStartShared` | Shared folder synced with `/sdcard/ApkStartShared` inside Android |
+| `%APPDATA%\apknative` (installer / portable) | Android system image, installed apps, app data, snapshots |
+| `%USERPROFILE%\Apknative\data` (Microsoft Store build) | The same data, kept outside AppData to avoid MSIX write virtualization |
+| `%USERPROFILE%\ApknativeShared` | Shared folder synced both ways with `/sdcard/ApknativeShared` inside Android |
 
-Network behaviour:
-- **Microsoft Store build**: all runtime components are bundled; first launch only extracts locally. Updates are delivered by Microsoft Store.
-- **Installer / portable build**: GitHub and Gitee Release endpoints are contacted only when you check for updates; the lightweight build downloads the runtime package on first launch. Requests contain only the version and standard HTTP headers.
-- Network access from Android apps is decided by those apps. Traffic uses QEMU user-mode NAT over the host network; ApkStart does not inspect or retain it.
+Uninstalling the Microsoft Store build does not delete these folders automatically; you can remove them manually at any time.
 
-Third-party apps you run are provided by their own developers and governed by their own privacy policies.
+### 3. Network behaviour
 
-Contact: open an issue at https://github.com/RoutineMiku/apkstart/issues
+- **Microsoft Store build**: all runtime components are bundled; the first launch only extracts files locally and downloads no executable content. Updates are delivered by Microsoft Store.
+- **Installer / portable build**: GitHub release endpoints are contacted only when you check for updates; the lightweight build downloads the runtime package from the project releases on first launch. Requests contain only the version and the standard HTTP headers required for the download.
+- Network access from Android apps is decided by those apps. Traffic uses QEMU user-mode NAT over the host network; Apknative does not inspect or retain it.
+
+### 4. Third parties
+
+Android apps you run are provided by their own developers and governed by their own privacy policies. Apknative does not control or represent those third-party apps.
+
+### 5. Children
+
+The application is not directed to children under 13 and does not intentionally collect information from children.
+
+### 6. Changes and contact
+
+If this policy changes, this page and the “Last updated” date will be revised.
+For questions or issues, open an issue at <https://github.com/Dreftian/Apknative/issues>.

@@ -17,11 +17,11 @@ const exe = isDev
 const appDir = path.join(__dirname, '..');
 
 if (action === 'on') {
-  const iconPath = path.join(__dirname, '..', 'build', 'apkstart.ico');
+  const iconPath = path.join(__dirname, '..', 'build', 'apknative.ico');
   const r = registerAssociation(exe, fs.existsSync(iconPath) ? iconPath : undefined,
     isDev ? `"${appDir}"` : undefined);
   console.log('已注册 .apk 关联：', r.progId);
-  console.log('现在在资源管理器中双击 .apk 即可安装到 ApkStart。');
+  console.log('现在在资源管理器中双击 .apk 即可安装到 Apknative。');
 } else if (action === 'off') {
   unregisterAssociation();
   console.log('已取消 .apk 关联。');

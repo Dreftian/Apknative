@@ -34,7 +34,7 @@ async function atest(name, fn) {
   catch (e) { failed++; console.error(`  ✗ ${name}\n    ${e.message}`); }
 }
 
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-hardening-'));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apknative-hardening-'));
 
 (async () => {
   console.log('\n[issue #2 P0-1 · 包名校验]');
@@ -111,8 +111,8 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-hardening-'));
   test('electron-builder 的 Uninstall X.exe 能被识别为安装版', () => {
     const dir = path.join(TMP, 'uninst-a');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'Uninstall ApkStart.exe'), 'x');
-    assert.equal(findUninstaller(dir), 'Uninstall ApkStart.exe');
+    fs.writeFileSync(path.join(dir, 'Uninstall Apknative.exe'), 'x');
+    assert.equal(findUninstaller(dir), 'Uninstall Apknative.exe');
   });
   test('老式 uninstaller.exe 同样识别', () => {
     const dir = path.join(TMP, 'uninst-b');
@@ -129,14 +129,14 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-hardening-'));
   console.log('\n[issue #98 · 更新不重启死循环]');
   await atest('已就绪的载荷可被找回续做，版本不符/缺 exe 则不可用', async () => {
     const dataDir = path.join(TMP, 'upd-resume');
-    const exe = path.join(dataDir, 'ApkStart.exe');
+    const exe = path.join(dataDir, 'Apknative.exe');
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(exe, 'x');
     const u = new Updater({ currentVersion: '0.5.3', exePath: exe, isPackaged: true, dataDir });
 
     const payload = path.join(dataDir, 'update', '0.5.4', 'payload');
     fs.mkdirSync(payload, { recursive: true });
-    fs.writeFileSync(path.join(payload, 'ApkStart.exe'), 'new');
+    fs.writeFileSync(path.join(payload, 'Apknative.exe'), 'new');
     assert.equal(u.findResumableJob(), null, '没有就绪标记不应复用');
     u._markPayloadReady(payload, '0.5.4');
     const job = u.findResumableJob();
@@ -151,13 +151,13 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-hardening-'));
   });
   test('apply 脚本用字节数校验替换成功，且保留失败载荷、有双路径重启', () => {
     const dataDir = path.join(TMP, 'upd-apply');
-    const exe = path.join(dataDir, 'ApkStart.exe');
+    const exe = path.join(dataDir, 'Apknative.exe');
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(exe, 'old');
     const u = new Updater({ currentVersion: '0.5.3', exePath: exe, isPackaged: true, dataDir });
     const payload = path.join(dataDir, 'update', '0.5.4', 'payload');
     fs.mkdirSync(payload, { recursive: true });
-    fs.writeFileSync(path.join(payload, 'ApkStart.exe'), 'new-version-bytes');
+    fs.writeFileSync(path.join(payload, 'Apknative.exe'), 'new-version-bytes');
     const script = u.apply({ mode: 'zip', payload, version: '0.5.4' }, { spawn: false });
     assert.ok(/\(Get-Item \$target\)\.Length -eq \$expected/.test(script), '必须按字节数验证新 exe');
     assert.ok(/keeping payload for next launch/.test(script), '复制失败必须保留载荷供续做');

@@ -19,9 +19,11 @@ const http = require('http');
 const { URL } = require('url');
 const { cmpVer } = require('./version');
 
-const OWNER_GH = 'RoutineMiku';
-const OWNER_GITEE = 'daily-miku';
-const REPO = 'apkstart';
+const OWNER_GH = 'Dreftian';
+// 本仓库没有 Gitee 镜像：留空即完全关闭 Gitee 源。
+// 指向上游的 Gitee 镜像会把 ApkStart 的发行版当成自己的更新下载下来。
+const OWNER_GITEE = '';
+const REPO = 'Apknative';
 
 const SOURCES = {
   github: {
@@ -30,13 +32,16 @@ const SOURCES = {
     api: `https://api.github.com/repos/${OWNER_GH}/${REPO}`,
     web: `https://github.com/${OWNER_GH}/${REPO}`,
   },
-  gitee: {
+};
+
+if (OWNER_GITEE) {
+  SOURCES.gitee = {
     id: 'gitee',
     name: 'Gitee',
     api: `https://gitee.com/api/v5/repos/${OWNER_GITEE}/${REPO}`,
     web: `https://gitee.com/${OWNER_GITEE}/${REPO}`,
-  },
-};
+  };
+}
 
 /** 已知可用的 GitHub 加速前缀。只在用户开启 autoMirror 且未自定义时参与测速。 */
 const KNOWN_MIRRORS = [
@@ -61,7 +66,7 @@ function openUrl(url, { timeout = 10000, headers = {}, redirects = 0, followRedi
       method: 'GET',
       timeout,
       headers: {
-        'User-Agent': 'ApkStart/0.3 (Windows)',
+        'User-Agent': 'Apknative/0.3 (Windows)',
         'Accept-Encoding': 'identity',
         ...headers,
       },
@@ -243,7 +248,7 @@ class Sources {
    * 而 `releases/latest` 这个网页跳转是走 CDN 的，不消耗 API 额度。
    *
    * 拿到 tag 之后资产名可以按发布约定拼出来：
-   *   ApkStart-<tag>-win64-portable.zip / ApkStart-<version>-Setup.exe / ApkStart-runtime-<tag>.zip
+   *   Apknative-<tag>-win64-portable.zip / Apknative-<version>-Setup.exe / Apknative-runtime-<tag>.zip
    */
   async _releaseTagViaRedirect(id) {
     const s = SOURCES[id];
@@ -260,9 +265,9 @@ class Sources {
     const s = SOURCES[id];
     const ver = String(tag).replace(/^v/i, '');
     const names = [
-      `ApkStart-${tag}-win64-portable.zip`,
-      `ApkStart-${ver}-Setup.exe`,
-      `ApkStart-runtime-${tag}.zip`,
+      `Apknative-${tag}-win64-portable.zip`,
+      `Apknative-${ver}-Setup.exe`,
+      `Apknative-runtime-${tag}.zip`,
     ];
     // GitHub 和 Gitee 都支持 /releases/download/<tag>/<文件名> 这种规范地址
     // （实测 Gitee 会 302 到 foruda.gitee.com 的附件地址，能正常下到完整字节），
@@ -286,7 +291,8 @@ class Sources {
 
   async fetchReleases() {
     const prefs = String((this.settings().runtime || {}).sourcePreference || 'auto');
-    const ids = prefs === 'github' || prefs === 'gitee' ? [prefs] : ['github', 'gitee'];
+    const ids = (prefs === 'github' || prefs === 'gitee' ? [prefs] : ['github', 'gitee'])
+      .filter((id) => SOURCES[id]);
     // 公开仓库的 releases 接口匿名就能读；仓库若是私有的，Gitee 会回 404
     // "Not Found Project"（而不是 401），那种情况才需要在这里填一个只读 token。
     // 另外匿名调用有频率限制，感兴趣的用户可以填 token 提高额度。
@@ -369,8 +375,8 @@ class Sources {
         if (!key) continue;
         // Gitee 会把「源码包」自动挂成资产（v0.3.2.zip / v0.3.2.tar.gz），
         // 这些不是安装包，`\.zip$` 的匹配规则会把它当成更新包下载下来 —— 必须排除。
-        // 我们自己的发布资产统一以 ApkStart 开头，按这个前缀白名单更安全。
-        if (!/^ApkStart/i.test(key)) continue;
+        // 我们自己的发布资产统一以 Apknative 开头，按这个前缀白名单更安全。
+        if (!/^Apknative/i.test(key)) continue;
         raw.push({
           name: key,
           size: Number(a.size) || 0,

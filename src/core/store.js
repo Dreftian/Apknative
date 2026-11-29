@@ -26,6 +26,11 @@ const STORE_BUILD = (() => {
   try { return !!require('electron').app?.isPackaged && !!process.windowsStore; } catch (_) { return false; }
 })();
 
+/**
+ * 数据目录：新装用 apknative；如果机器上只有旧版 ApkStart 的数据目录，
+ * 就继续用旧的，升级后已装应用、设置和快照都不会丢。
+ * 用户手动创建过 apknative 目录时以新目录为准（两个都存在的场景）。
+ */
 const DATA_DIR = (() => {
   if (STORE_BUILD) {
     const modern = path.join(os.homedir(), 'Apknative', 'data');
@@ -44,8 +49,9 @@ const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
 const DEFAULT_SETTINGS = {
   // 界面语言：auto = 跟随系统；zh / en / ru / vi / es / pt / ja / ko = 固定。
-  // 老用户升级时若配置里没有这个字段，会迁移成 zh（保持升级前的中文界面）。
-  uiLanguage: 'auto',
+  // 本仓库面向西语用户：默认 es，老配置没有该字段时也迁到 es（v1.0.0 的界面
+  // 本来就是全西语，迁成中文反而是退化）。
+  uiLanguage: 'es',
   // 首次语言选择引导是否已处理：全新安装为 false，UI 首次打开弹出选择卡后置 true。
   uiLanguageSelected: true,
   adbPath: '',
@@ -67,7 +73,7 @@ const DEFAULT_SETTINGS = {
     idleShutdownMinutes: 15,
     startVisible: true,
     // 必须带窗口：无头模式 SurfaceFlinger 不出 VSYNC，应用进程活着但屏幕上什么都没有。
-    // 带窗口的模拟器是原生 60fps + 原生鼠标键盘，ApkStart 只负责把它打扮成应用窗口。
+    // 带窗口的模拟器是原生 60fps + 原生鼠标键盘，Apknative 只负责把它打扮成应用窗口。
     headless: false,
     gpuMode: 'auto',         // auto = 按 emulator 版本自动挑后端并逐级降级
     // 独显/核显偏好：auto=系统默认 | discrete=独显优先 | integrated=核显优先。
@@ -115,7 +121,7 @@ const DEFAULT_SETTINGS = {
     deepTrim: false,         // 深度裁剪系统后台包（Play 商店/向导等），默认不动系统
     // balanced=让出前台 | performance=qemu Normal | game=qemu High + 低延迟输入
   priorityMode: 'balanced',
-    // 预热：启动 ApkStart 后在后台把安卓环境引导好，第一次点应用几乎不用等。
+    // 预热：启动 Apknative 后在后台把安卓环境引导好，第一次点应用几乎不用等。
     // 代价是常驻约 1GB 内存（和 WSA / 应用宝电脑版一样的取舍），可随时关掉。
     prewarm: true,
     // 多窗口（B 方案）：允许同时打开多个应用、各自独立窗口。默认关闭，
@@ -130,7 +136,7 @@ const DEFAULT_SETTINGS = {
     keymaps: {},
   },
   runtime: {
-    dir: '',                 // 空 = %APPDATA%\apkstart\runtime
+    dir: '',                 // 空 = %APPDATA%\apknative\runtime
     qemuUrl: '',             // 手动指定 QEMU 安装包地址
     isoUrl: '',              // 手动指定系统镜像地址
     isoPath: '',             // 系统镜像（ISO）路径（遗留 QEMU 安装模式）
@@ -192,7 +198,7 @@ const DEFAULT_SETTINGS = {
     rememberBounds: true,    // 记住每个应用的窗口位置/大小
     autoFullscreenOnLaunch: false,
     // 横屏 = 把 AVD 物理面板换成 1280x720 并重启（唯一能得到正立+铺满的方式）。
-    // 持久化在这里，重启 ApkStart 后仍按这个方向开机。
+    // 持久化在这里，重启 Apknative 后仍按这个方向开机。
     landscape: false,
     // 屏幕方向策略：
     //   auto      = 按应用自己声明的方向自动换物理面板（推荐，只有这样画面才能铺满窗口）
@@ -207,7 +213,7 @@ const DEFAULT_SETTINGS = {
     tabletMode: true,
     // 窗口承载方式：false=让模拟器开自己的原生窗口（Qt 直接渲染，方向/缩放/输入
     // 全由它自己管，帧率和拖动都跟手）；
-    // true=把安卓画面用 SetParent 塞进 ApkStart 的壳窗口（观感统一，标题栏带
+    // true=把安卓画面用 SetParent 塞进 Apknative 的壳窗口（观感统一，标题栏带
     // 旋转/最小化/最大化/关闭按钮）。
     // 0.6.0 起默认原生窗口：嵌入模式要把别人的窗口重新布局进自己客户区，
     // 在缩放、旋转、切换应用时会掉帧，还常伴随黑边/坐标错位/铺不满 ——
@@ -288,16 +294,16 @@ const store = {
     const existing = readJson(SETTINGS_FILE, {});
     const s = deepMerge(DEFAULT_SETTINGS, existing);
     /**
-     * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户，保持他们看到的
-     * 中文界面；全新安装（没有 settings.json）才默认 auto，按系统语言选。
-     * 非法值一律回落到中文，避免手改配置把界面搞成空白。
+     * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户（v1.0.0 的界面本来
+     * 就是全西语），一律迁到 es；全新安装同样默认 es。非法值也回落到 es，
+     * 避免手改配置把界面搞成空白。
      */
     const VALID_LANGS = ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko'];
     const freshInstall = !fs.existsSync(SETTINGS_FILE);
     if (existing.uiLanguage === undefined) {
-      s.uiLanguage = freshInstall ? 'auto' : 'zh';
+      s.uiLanguage = 'es';
     } else if (!VALID_LANGS.includes(s.uiLanguage)) {
-      s.uiLanguage = 'zh';
+      s.uiLanguage = 'es';
     }
     /**
      * 首次语言选择引导：全新安装且用户还没选过语言时置 false，UI 会在第一次
@@ -311,7 +317,7 @@ const store = {
      * 或者手改出来的任何其它值，一律当 builtin 处理，并把残留的第三方字段删掉。
      *
      * 只在读的时候改内存里的对象，不立刻回写磁盘：设置文件是用户的，等他下次
-     * 保存设置时自然落盘；这样「打开一次 ApkStart 就改了他的 settings.json」不会发生。
+     * 保存设置时自然落盘；这样「打开一次 Apknative 就改了他的 settings.json」不会发生。
      */
     s.engine.mode = 'builtin';
     for (const k of ['mumuPath', 'mumuIndex', 'mumuRenderProfile', 'mumuMemoryGB', 'mumuCores', 'fydeosHost']) {

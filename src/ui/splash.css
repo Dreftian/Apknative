@@ -1,4 +1,4 @@
-/* ApkStart 开机动画 · 极简苹果风
+/* Apknative 开机动画 · 极简苹果风
    大面积留白 + 柔和模糊光晕 + logo 缓慢呼吸 + 细腻淡入淡出。
    所有循环动效只改 transform / opacity，blur 只作用在静态层，保证开机不卡。 */
 

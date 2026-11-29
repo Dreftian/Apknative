@@ -3,7 +3,7 @@
  * 独立运行相关的纯 Node 测试：不需要 Electron、不需要模拟器、不需要联网。
  *
  * 守的是一条产品底线（0.5.6 起升级为硬约束）：
- *   **ApkStart 在任何机器、任何设置、任何残留配置下都只跑自带运行时。**
+ *   **Apknative 在任何机器、任何设置、任何残留配置下都只跑自带运行时。**
  *
  * 具体要盯住三件事：
  *   1. 代码里根本没有第三方底座（MuMu / 雷电 / 蓝叠 / WSA / FydeOS）的实现文件；
@@ -32,7 +32,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const exists = (...p) => fs.existsSync(path.join(ROOT, ...p));
 
 function tmpDir(name) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), `apkstart-${name}-`));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), `apknative-${name}-`));
   return d;
 }
 function touch(dir, rel, bytes = 8) {
@@ -197,7 +197,7 @@ function touch(dir, rel, bytes = 8) {
   });
 
   test('目录不存在时跳过检查而不是崩掉', () => {
-    const r = assertStandalone(path.join(os.tmpdir(), 'apkstart-not-exist-xyz'), { exit: false });
+    const r = assertStandalone(path.join(os.tmpdir(), 'apknative-not-exist-xyz'), { exit: false });
     assert.equal(r.ok, true);
     assert.equal(r.skipped, true);
   });

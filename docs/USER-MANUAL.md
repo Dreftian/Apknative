@@ -1,530 +1,532 @@
-# ApkStart 产品使用手册与问题解决方案
+# Apknative · Manual de uso y solución de problemas
 
-> 版本：v0.6.4 · 平台：Windows 10/11 x64 · 更新：2026-11-22
+> Versión: v1.0.0 · Plataforma: Windows 10/11 x64 · Actualizado: 2026-11-22
 >
-> ApkStart 是一个 Windows 上的安卓应用运行器：**让安卓应用像 Windows 原生软件一样安装、出现在桌面、双击即用。**
-> 本手册先教你怎么用，再按「症状」给出可照做的解决方案。所有步骤都对应软件里真实存在的按钮和菜单。
+> Apknative es un ejecutor de aplicaciones Android para Windows: **instala apps Android como si fueran programas nativos de Windows, las pone en el escritorio y las abre con doble clic.**
+> Este manual explica primero cómo usarlo y después ofrece soluciones ordenadas por «síntoma». Todos los pasos corresponden a botones y menús que existen en la aplicación.
 
 ---
 
-## 目录
+## Índice
 
-1. [30 秒看懂 ApkStart](#1-30-秒看懂-apkstart)
-2. [安装与首次启动](#2-安装与首次启动)
-3. [日常使用](#3-日常使用)
-4. [理解三个核心概念（看懂报错的关键）](#4-理解三个核心概念看懂报错的关键)
-5. [遇到问题先做这一步：体检与自动检测](#5-遇到问题先做这一步体检与自动检测)
-6. [常见问题解决方案](#6-常见问题解决方案)
-   - [6.1 提示「未启用硬件加速」 / 开机很慢](#61-提示未启用硬件加速--开机很慢)
-   - [6.2 安装失败（INSTALL_FAILED_*）](#62-安装失败install_failed_)
-   - [6.3 系统镜像没有 ARM 转译层 / ARM 应用装不上或闪退](#63-系统镜像没有-arm-转译层--arm-应用装不上或闪退)
-   - [6.4 adb 未授权（允许 USB 调试）](#64-adb-未授权允许-usb-调试)
-   - [6.5 双击图标没反应 / 一直转圈 / 出现带旋转按钮的窗口](#65-双击图标没反应--一直转圈--出现带旋转按钮的窗口)
-   - [6.6 其它启动类问题速查表](#66-其它启动类问题速查表)
-   - [6.7 应用没有声音 / 声音很小](#67-应用没有声音--声音很小)
-   - [6.8 商店版启动失败 / 0xC0000135（DLL 加载失败）](#68-商店版启动失败--0xc0000135dll-加载失败)
-   - [6.9 应用用不到麦克风 / 无法语音通话录音](#69-应用用不到麦克风--无法语音通话录音)
-   - [6.10 独显 / 核显渲染（显卡偏好）](#610-独显--核显渲染显卡偏好)
-   - [6.11 界面语言（多语言）](#611-界面语言多语言)
-   - [6.12 用自己下载的系统镜像](#612-用自己下载的系统镜像)
-7. [命令行参考](#7-命令行参考)
-8. [数据与目录说明](#8-数据与目录说明)
-9. [获取帮助与反馈](#9-获取帮助与反馈)
+1. [Apknative en 30 segundos](#1-apknative-en-30-segundos)
+2. [Instalación y primer inicio](#2-instalacion-y-primer-inicio)
+3. [Uso diario](#3-uso-diario)
+4. [Tres conceptos clave para entender los errores](#4-tres-conceptos-clave-para-entender-los-errores)
+5. [Primer paso ante un problema: revisión y detección automática](#5-primer-paso-ante-un-problema-revision-y-deteccion-automatica)
+6. [Soluciones a problemas comunes](#6-soluciones-a-problemas-comunes)
+   - [6.1 Aviso de «aceleración por hardware no habilitada» / el inicio es muy lento](#61-aviso-de-aceleracion-por-hardware-no-habilitada-el-inicio-es-muy-lento)
+   - [6.2 Error de instalación (INSTALL_FAILED_*)](#62-error-de-instalacion-install-failed)
+   - [6.3 La imagen del sistema no tiene la capa de traducción ARM / las apps ARM no se instalan o se cierran](#63-la-imagen-del-sistema-no-tiene-la-capa-de-traduccion-arm-las-apps-arm-no-se-instalan-o-se-cierran)
+   - [6.4 adb no autorizado (permitir depuración USB)](#64-adb-no-autorizado-permitir-depuracion-usb)
+   - [6.5 El icono no hace nada / el inicio se queda girando / aparece una ventana con botón de rotación](#65-el-icono-no-hace-nada-el-inicio-se-queda-girando-aparece-una-ventana-con-boton-de-rotacion)
+   - [6.6 Tabla rápida de otros problemas de inicio](#66-tabla-rapida-de-otros-problemas-de-inicio)
+   - [6.7 La aplicación se queda sin sonido / el volumen es muy bajo](#67-la-aplicacion-se-queda-sin-sonido-el-volumen-es-muy-bajo)
+   - [6.8 La versión de Microsoft Store no inicia / 0xC0000135 (error al cargar DLL)](#68-la-version-de-microsoft-store-no-inicia-0xc0000135-error-al-cargar-dll)
+   - [6.9 La aplicación no puede usar el micrófono / no se puede llamar ni grabar](#69-la-aplicacion-no-puede-usar-el-microfono-no-se-puede-llamar-ni-grabar)
+   - [6.10 Renderizado con GPU dedicada o integrada (preferencia de gráficos)](#610-renderizado-con-gpu-dedicada-o-integrada-preferencia-de-graficos)
+   - [6.11 Idioma de la interfaz](#611-idioma-de-la-interfaz)
+   - [6.12 Usar una imagen del sistema descargada por tu cuenta](#612-usar-una-imagen-del-sistema-descargada-por-tu-cuenta)
+7. [Referencia de línea de comandos](#7-referencia-de-linea-de-comandos)
+8. [Datos y directorios](#8-datos-y-directorios)
+9. [Ayuda y comentarios](#9-ayuda-y-comentarios)
 
 ---
 
-## 1. 30 秒看懂 ApkStart
+## 1. Apknative en 30 segundos
 
 ```
-桌面图标（真实应用图标 .lnk）
-      │ 双击
+Icono del escritorio (icono real de la app, .lnk)
+      │ doble clic
       ▼
-ApkStart.exe --launch <包名>
-      │ 安卓运行时没开？→ 自动拉起（Android 14 模拟器，随包内置或首次下载）
+Apknative.exe --launch <paquete>
+      │ ¿El entorno de Android no está activo? → se inicia solo (emulador Android 14, incluido o descargado la primera vez)
       ▼
-按系统解析出的启动入口打开应用（不是 APK 里写死的主 Activity）
+Abre la app según el punto de entrada que resuelve el sistema (no la MainActivity fija del APK)
       ▼
-模拟器窗口 = 应用窗口（改标题、换图标、竖屏比例、全屏居中）
+Ventana del emulador = ventana de la app (título, icono, proporción vertical, pantalla completa centrada)
 ```
 
-**它的特点**
+**Sus características**
 
-- 🖱️ **双击 .apk 即安装**：在资源管理器里注册文件关联后，双击 APK → 自动解析 → 安装 → 生成桌面图标。
-- 🧩 **每个应用一个桌面图标**：图标从 APK 内部离线提取，双击图标 = 直接进应用。
-- 🪟 **应用就是一个窗口**：原生渲染，全屏铺满屏幕高度并居中，窗口模式可拖动缩放，每个应用单独记忆尺寸。
-- 🔍 **能被 Windows 搜到**：桌面 + 开始菜单（`程序\ApkStart\`）双快捷方式。
-- 📁 **数据互通**：`%USERPROFILE%\ApkStartShared` ↔ 安卓内 `/sdcard/ApkStartShared` 双向同步。
-- 🪶 **自带运行时**：不依赖你机器上装的 MuMu / 雷电 / WSA 等任何模拟器。
+- 🖱️ **Doble clic en un .apk para instalar**: al registrar la asociación de archivos en el Explorador, haces doble clic en el APK → se analiza → se instala → se crea el icono del escritorio.
+- 🧩 **Un icono de escritorio por app**: el icono se extrae del APK sin conexión y hacer doble clic en él abre la app directamente.
+- 🪟 **La app es una ventana**: renderizado nativo, pantalla completa a la altura de la pantalla y centrada; en modo ventana se puede arrastrar y cambiar de tamaño, y cada app recuerda el suyo.
+- 🔍 **Windows la encuentra**: dos accesos directos, en el escritorio y en el menú Inicio (`Programas\Apknative\`).
+- 📁 **Datos compartidos**: `%USERPROFILE%\ApknativeShared` ↔ `/sdcard/ApknativeShared`, sincronización en ambos sentidos.
+- 🪶 **Entorno incluido**: no depende de MuMu, LDPlayer, WSA ni ningún otro emulador instalado en tu equipo.
 
-> 注：本项目为早期版本，作者业余时间维护，开源免费、无广告。遇到问题是正常的，本手册就是为此准备的。
+> Nota: Apknative es un fork en español de ApkStart, mantenido en el tiempo libre del autor, de código abierto, gratuito y sin anuncios. Es normal encontrar problemas; este manual existe para eso.
 
 ---
 
-## 2. 安装与首次启动
+## 2. Instalación y primer inicio
 
-### 2.1 选择适合你的版本
+### 2.1 Elige la versión adecuada
 
-两个源内容一致，国内建议用 Gitee：
+Las descargas se publican en GitHub Releases:
 
-- GitHub：`github.com/RoutineMiku/apkstart/releases`
-- Gitee：`gitee.com/daily-miku/apkstart/releases`（国内直连快得多）
+- GitHub: `github.com/Dreftian/Apknative/releases`
 
-| 形态 | 文件名 | 什么时候选 |
+| Formato | Archivo | Cuándo elegirlo |
 |---|---|---|
-| **商店版** | `ApkStart_<四段版本>_x64.msix` | 从 Microsoft Store 安装。内置完整运行时，装完不联网，更新交给商店 |
-| **完整便携版** | `ApkStart-v*-win64-full.zip`（约 830 MB，解压 ~1.3 GB） | 不想装、也不想等下载：解压即用，运行时全在包里 |
-| **安装版** | `ApkStart-v*-Setup.exe`（约 1.3 GB） | 想要桌面/开始菜单快捷方式和卸载项 |
-| **轻量便携版** | `ApkStart-v*-win64-portable.zip`（96 MiB，解压 ~227 MB） | 只想先试试，首次启动再联网下载运行时 |
+| **Versión de Microsoft Store** | `Apknative_<versión de cuatro partes>_x64.msix` | Se instala desde Microsoft Store. Incluye el entorno completo; tras instalar no necesita internet y las actualizaciones las gestiona la tienda. |
+| **Portable completa** | `Apknative-v*-win64-full.zip` (unos 830 MB, ~1.3 GB descomprimida) | No quieres instalar ni esperar descargas: la descomprimes y usas; el entorno va incluido. |
+| **Instalador** | `Apknative-v*-Setup.exe` (unos 1.3 GB) | Quieres accesos directos en el escritorio y el menú Inicio, además de una entrada de desinstalación. |
+| **Portable ligera** | `Apknative-v*-win64-portable.zip` (96 MiB, ~227 MB descomprimida) | Solo quieres probar; el entorno se descarga en el primer inicio. |
 
-> ⚠️ **务必用最新版（当前 0.6.4）**。旧版（0.5.x 及更早）要么没有内置运行时、每次启动去找/下 1.5 GB 运行时，要么默认用嵌入窗口——这正是「很慢、打不开、出来一个带旋转按钮的窗口」的典型来源。如果你是从旧版升级，请确认桌面图标指向的是新版程序目录。
+> ⚠️ **Usa siempre la versión más reciente (v1.0.0)**. Las versiones antiguas (0.5.x y anteriores) no incluyen el entorno y buscan o descargan 1.5 GB en cada inicio, o usan la ventana integrada por defecto: de ahí vienen los típicos «va muy lento», «no abre» y «aparece una ventana con un botón de rotación». Si actualizas desde una versión antigua, confirma que los iconos del escritorio apunten a la carpeta del programa nuevo.
 
-### 2.2 首次启动会发生什么
+### 2.2 Qué ocurre en el primer inicio
 
-0. **（全新安装）选择界面语言**：第一次打开会先弹一张语言选择卡，可选简体中文 / English / Русский / Tiếng Việt / Español / Português / 日本語 / 한국어，也可点「跟随系统」。选完立即生效并记住，以后不再询问；随时可在「设置 → 基本 → 显示语言」里改。老用户升级不会弹这张卡，界面语言保持不变。
-1. **（仅轻量版）下载运行时**：adb、Android Emulator、Android 14 系统镜像，官方源实测 10+ MB/s，8 线程分块 + 断点续传。完整版 / 商店版跳过此步。
-2. **首次展开镜像**：xz 镜像展开到 `%APPDATA%\apkstart\system-images`（约 20 秒，只做一次）。
-3. **首次造 `/data`**：ApkStart 自己生成带加密和 SELinux 标签的 ext4 用户数据（官方镜像里只是 1 MB 占位）。
-4. **自动开机**：之后点应用只剩一次 `am start`，冷启动约 23 秒，命中快照约 10 秒。
+0. **(Instalación nueva) Selector de idioma**: la primera vez aparece una tarjeta para elegir el idioma, con **Español** preseleccionado. También puedes elegir chino simplificado, inglés, ruso, vietnamita, portugués, japonés, coreano o «Seguir el sistema». Se aplica al instante y se recuerda; puedes cambiarlo cuando quieras en Configuración → General y instalación → Idioma de la interfaz. Si actualizas desde una versión anterior, la tarjeta no aparece y el idioma se mantiene.
+1. **(Solo portable ligera) Descarga del entorno**: adb, Android Emulator y la imagen de Android 14. La fuente oficial suele dar más de 10 MB/s; se descarga en 8 fragmentos con reanudación. Las versiones completa y de Microsoft Store omiten este paso.
+2. **Primera extracción de la imagen**: la imagen xz se extrae en `%APPDATA%\apknative\system-images` (unos 20 segundos, solo una vez).
+3. **Primera creación de `/data`**: Apknative genera sus propios datos de usuario ext4 con cifrado y etiquetas SELinux (la imagen oficial solo trae un marcador de 1 MB).
+4. **Arranque automático**: después, abrir una app se reduce a un `am start`; el arranque en frío tarda unos 23 segundos y unos 10 segundos si acierta la instantánea.
 
-> 首次启动慢是正常的，属"一次性成本"。之后再用就是秒进。
-
----
-
-## 3. 日常使用
-
-### 3.1 安装应用
-
-三种方式任选：
-
-- **双击 APK 文件**（先注册关联：设置 → 系统集成 → 关联 .apk 文件）；
-- 主界面里选「安装应用」；
-- 命令行：`ApkStart.exe <路径\to.apk>`。
-
-支持 `.apks` / `.xapk` 拆分包（自动用 `install-multiple`）。装完自动生成桌面 + 开始菜单快捷方式。
-
-### 3.2 打开应用
-
-双击桌面图标即可。所有应用共用同一个运行时，所以**第二个应用几乎瞬时启动**。
-
-### 3.3 窗口与显示
-
-| 操作 | 方法 |
-|---|---|
-| 全屏 / 窗口切换 | `F11` 或右键托盘菜单。全屏只放大窗口、不改画面比例 |
-| 旋转横竖屏 | `Ctrl+Alt+R`（全局）或标题栏旋转按钮；方向会被这个应用记住 |
-| 自动全屏 | 设置 → 显示与窗口 → 自动全屏（配合"强制方向"效果最好） |
-| 强制横屏/竖屏 | 设置 → 显示与窗口 → 屏幕方向 |
-
-> 只有"面板方向和应用方向不一致"的那一次才会重启运行时（约 40 秒，标题栏会给提示），同方向的应用之后都秒进。
-
-### 3.4 快捷键
-
-| 按键 | 作用 |
-|---|---|
-| `F11` | 全屏 / 窗口模式切换 |
-| `Ctrl+Alt+R` | 旋转当前应用横竖屏 |
-| `Ctrl+R` | 壳窗口内旋转（原生窗口模式下请用 `Ctrl+Alt+R`） |
-
-### 3.5 文件互通（Windows ↔ 安卓）
-
-本机 `%USERPROFILE%\ApkStartShared` 与安卓内 `/sdcard/ApkStartShared` 秒级双向同步。
-入口：设置 → 集成与文件 → 文件互通（可"立即同步"或"打开目录"）。
-
-### 3.6 设置页导航
-
-从 0.6.0 起分八类，顶部有搜索框（输入"横屏""内存""代理"等关键词，跨分类命中）：
-
-| 分类 | 主要内容 |
-|---|---|
-| 常用与安装 | 运行时与环境、一键完成、开机自启、磁盘占用与清理 |
-| 显示与窗口 | 显示模式、自动全屏、屏幕方向、平板排版、窗口承载方式 |
-| 操作与输入 | 鼠标键位、键盘映射 |
-| 性能与资源 | 资源策略、显卡偏好（独显/核显）、麦克风、画质、数据分区、系统语言、快照、开机预热 |
-| 网络与下载 | 更新与下载源、加速镜像、下载线程数 |
-| 诊断与修复 | 本机体检、驱动/兼容补丁、自动检测 |
-| 集成与文件 | 桌面与应用、文件互通、系统集成 |
-| 更新与关于 | 软件更新、关于 |
-| 实验室 | Windows 原生多窗口多开（实验性）、后台保留数 |
-
-> **实验室 · 多开（实验性）**：打开后，新应用不再强制关闭上一个，多个应用可驻留后台、随时切回且保留登录态。受限于安卓运行时只有一个模拟器窗口，同一时刻仍只有一个应用画面在前台显示，并非真正并排多窗口；开启会增加内存占用。默认关闭，追求稳定可忽略它。
-
-### 3.7 在线更新
-
-设置 → 更新与关于 → 检查更新，或托盘右键 → 检查更新。更新链路现测现选最快的源（GitHub / Gitee / 镜像），分块并行下载，失败自动换源。更新不会丢运行时、已装应用和快照。
-
-新版便携版支持**增量更新**：每次发版会额外发布一份「代码清单」和一个只含程序代码的小包（几 MB，整个安装包约 100 MB）。如果你的 Electron 外壳版本没变，更新只下载这个小包、逐个文件校验后替换程序代码，几秒就好；外壳版本变了、清单缺失或任何校验不通过，会自动退回下载完整包，不会把程序更新坏。商店版仍由 Microsoft Store 负责更新。
-
-> 说明：只有用「检查更新」从 GitHub / Gitee 装便携版的用户走增量；从微软商店装的走 Store 通道。增量对已装应用、安卓数据、运行时和快照都没有影响。
+> El primer inicio lento es normal: es un costo único. Después, todo abre en segundos.
 
 ---
 
-## 4. 理解三个核心概念（看懂报错的关键）
+## 3. Uso diario
 
-大部分"诡异问题"，根源都在下面三样东西之一。花一分钟看懂，后面排查就顺了。
+### 3.1 Instalar aplicaciones
 
-### 4.1 运行时 / 系统镜像
+Elige una de estas tres formas:
 
-ApkStart 不是在模拟一个"空安卓"，而是加载一个**完整的 Android 14 系统镜像**当底座。
-0.6.3 只有**一个通用镜像**（Google Play x86_64），x86 和 ARM 应用都靠它跑——不再像老版本那样分"AOSP 镜像 / 兼容镜像"两套。
+- **Haz doble clic en el archivo APK** (primero registra la asociación: Configuración → Integración con el sistema → Asociar archivos .apk);
+- En la ventana principal, elige «Instalar aplicación»;
+- Línea de comandos: `Apknative.exe <ruta\al.apk>`.
 
-- 镜像缺失 / 损坏 / 与旧用户数据不兼容 → 开机失败、卡在引导、反复重启。
-- 用户数据（`/data`）是薄差分层，系统镜像全机共享一份。
+Admite paquetes divididos `.apks` / `.xapk` (usa `install-multiple` automáticamente). Al terminar, crea los accesos directos del escritorio y del menú Inicio.
 
-### 4.2 硬件加速
+### 3.2 Abrir aplicaciones
 
-模拟器要跑得快，需要 CPU 虚拟化加速。Windows 上只有两条路：
+Haz doble clic en el icono del escritorio. Todas las apps comparten el mismo entorno, así que **la segunda app abre casi al instante**.
 
-| 方式 | 是什么 | 谁需要管理员 | 装完要重启吗 |
+### 3.3 Ventana y pantalla
+
+| Acción | Cómo |
+|---|---|
+| Alternar pantalla completa / ventana | `F11` o el menú del icono de la bandeja. La pantalla completa solo amplía la ventana, no cambia la proporción de la imagen |
+| Girar horizontal / vertical | `Ctrl+Alt+R` (global) o el botón de rotación de la barra de título; la app recuerda la orientación |
+| Pantalla completa automática | Configuración → Pantalla y ventana → Pantalla completa automática (funciona mejor con «Forzar orientación») |
+| Forzar horizontal / vertical | Configuración → Pantalla y ventana → Orientación de pantalla |
+
+> Solo se reinicia el entorno cuando la orientación del panel y la de la app no coinciden (unos 40 segundos; la barra de título avisa). Las apps con la misma orientación abren al instante después.
+
+### 3.4 Atajos de teclado
+
+| Tecla | Acción |
+|---|---|
+| `F11` | Alternar pantalla completa / modo ventana |
+| `Ctrl+Alt+R` | Girar la app actual entre horizontal y vertical |
+| `Ctrl+R` | Rotar dentro de la ventana contenedora (en modo de ventana nativa usa `Ctrl+Alt+R`) |
+
+### 3.5 Archivos compartidos (Windows ↔ Android)
+
+La carpeta `%USERPROFILE%\ApknativeShared` del equipo y `/sdcard/ApknativeShared` dentro de Android se sincronizan en ambos sentidos en segundos.
+Entrada: Configuración → Integración y archivos → Intercambio de archivos (puedes «Sincronizar ahora» o «Abrir carpeta»).
+
+### 3.6 Navegación por la configuración
+
+La configuración se organiza en ocho categorías y tiene un buscador en la parte superior (escribe «horizontal», «memoria», «proxy» y verás resultados de todas las categorías):
+
+| Categoría | Contenido principal |
+|---|---|
+| General y instalación | Entorno y ambiente, configuración en un clic, inicio automático, uso de disco y limpieza |
+| Pantalla y ventana | Modo de pantalla, pantalla completa automática, orientación, diseño de tableta, modo de ventana |
+| Controles y entrada | Botones del mouse, asignación de teclado |
+| Rendimiento y recursos | Estrategia de recursos, preferencia de GPU (dedicada/integrada), micrófono, calidad, partición de datos, idioma del sistema, instantáneas, precalentamiento |
+| Red | Actualizaciones y fuentes de descarga, espejos de aceleración, número de hilos |
+| Diagnóstico y reparación | Revisión del equipo, controladores/parches de compatibilidad, detección automática |
+| Integración y archivos | Escritorio y apps, intercambio de archivos, integración con el sistema |
+| Actualizaciones y Acerca de | Actualizaciones del software, Acerca de |
+| Laboratorio | Ventanas nativas múltiples (experimental), cantidad de apps en segundo plano |
+
+> **Laboratorio · Multiapp (experimental)**: al activarlo, una app nueva ya no cierra la anterior; varias apps pueden quedar en segundo plano, volver cuando quieras y conservar la sesión. Como el entorno de Android solo tiene una ventana de emulador, en cada momento sigue habiendo una sola app visible en primer plano; no son ventanas realmente en paralelo. Activarlo aumenta el consumo de memoria. Viene desactivado; si buscas estabilidad, puedes ignorarlo.
+
+### 3.7 Actualizaciones en línea
+
+Configuración → Actualizaciones y Acerca de → Buscar actualizaciones, o clic derecho en el icono de la bandeja → Buscar actualizaciones. La actualización consulta GitHub Releases, elige el espejo más rápido disponible, descarga en fragmentos paralelos y cambia de fuente si falla. Actualizar no borra el entorno, las apps instaladas ni las instantáneas.
+
+La versión portable admite **actualizaciones incrementales**: en cada versión se publica además un «manifiesto de código» y un paquete pequeño que solo contiene el código del programa (unos pocos MB; el paquete completo ronda los 100 MB). Si la versión de la base Electron no cambió, la actualización solo descarga ese paquete pequeño, verifica cada archivo y reemplaza el código en segundos. Si cambió la base, falta el manifiesto o falla cualquier verificación, se descarga automáticamente el paquete completo; la actualización nunca deja el programa roto. La versión de Microsoft Store se actualiza desde la propia tienda.
+
+> Nota: solo las instalaciones portables actualizadas desde GitHub usan el modo incremental. Las instaladas desde Microsoft Store siguen el canal de la tienda. El modo incremental no afecta las apps instaladas, los datos de Android, el entorno ni las instantáneas.
+
+---
+
+## 4. Tres conceptos clave para entender los errores
+
+La mayoría de los problemas «raros» tiene su origen en una de estas tres cosas. Con un minuto de lectura, el diagnóstico posterior será mucho más fácil.
+
+### 4.1 Entorno de ejecución / imagen del sistema
+
+Apknative no simula un «Android vacío»: carga una **imagen completa de Android 14** como base.
+La versión actual usa **una sola imagen universal** (Google Play x86_64); las apps x86 y ARM corren sobre ella, sin la separación antigua entre «imagen AOSP / imagen de compatibilidad».
+
+- Si la imagen falta, está dañada o es incompatible con datos de usuario antiguos → el inicio falla, se queda en el arranque o reinicia en bucle.
+- Los datos de usuario (`/data`) son una capa diferencial; la imagen del sistema se comparte en todo el equipo.
+
+### 4.2 Aceleración por hardware
+
+Para que el emulador vaya rápido hace falta aceleración de virtualización por CPU. En Windows solo hay dos caminos:
+
+| Método | Qué es | Quién necesita permisos de administrador | ¿Hay que reiniciar al terminar? |
 |---|---|---|---|
-| **WHPX** | Windows 自带功能"Windows 虚拟机监控程序平台"（HypervisorPlatform） | 开此功能时 | 要 |
-| **AEHD** | Google 自家内核驱动 | 装驱动时 | 不用 |
+| **WHPX** | Función integrada de Windows «Plataforma de hipervisor de Windows» (HypervisorPlatform) | Al activar la función | Sí |
+| **AEHD** | Controlador de kernel de Google | Al instalar el controlador | No |
 
-**没有加速也能跑**（纯软件模拟 TCG），只是开机慢到几分钟、画面易掉帧——这是"慢"，不是"启动失败"。ApkStart 会自动回退，并且按"渲染后端 → 加速方式 → 内存/冷启动"最多 4 组参数自动重试。
+**También funciona sin aceleración** (emulación por software TCG), pero el inicio tarda varios minutos y la imagen pierde cuadros: eso es «lento», no «fallo de inicio». Apknative vuelve atrás automáticamente y reintenta hasta con 4 combinaciones de parámetros (backend de renderizado → método de aceleración → memoria/arranque en frío).
 
-> 别把 **VirtualMachinePlatform**（WSL2 用的）当成加速开关。模拟器要的是 **HypervisorPlatform**。只开前者，`emulator -accel-check` 依然说不可用。
+> No confundas **VirtualMachinePlatform** (la que usa WSL2) con el interruptor de aceleración. El emulador necesita **HypervisorPlatform**. Si solo activas la primera, `emulator -accel-check` seguirá diciendo que no está disponible.
 
-### 4.3 ARM 转译层
+### 4.3 Capa de traducción ARM
 
-绝大多数国产安卓应用只提供 **ARM 原生库**（arm64-v8a / armeabi-v7a），而系统镜像是 **x86_64** 的——需要一个"翻译层"把 ARM 指令转给 x86 CPU。0.6.3 的通用镜像内置了新版 `ndk_translation` 翻译层，所以装 ARM 应用通常无需任何设置。
+La mayoría de las apps Android solo ofrecen **bibliotecas ARM nativas** (arm64-v8a / armeabi-v7a), mientras que la imagen del sistema es **x86_64**: hace falta una «capa de traducción» que convierta las instrucciones ARM para la CPU x86. La imagen universal actual incluye la nueva capa `ndk_translation`, así que instalar apps ARM normalmente no requiere ninguna configuración.
 
-- 首次遇到 ARM 应用时，若翻译层组件还没就位，ApkStart 会自动补齐兼容镜像并重启运行时重试（见 6.3）。
-- 老镜像（API 30）对新版翻译层有兼容问题（如字节系应用触发 `DoBadTrampoline` SIGABRT），Android 14 镜像已修复。
+- La primera vez que aparece una app ARM, si los componentes de traducción aún no están listos, Apknative completa la imagen de compatibilidad y reinicia el entorno para reintentar (ver 6.3).
+- Las imágenes antiguas (API 30) tienen problemas de compatibilidad con la capa nueva (por ejemplo, apps que provocan `DoBadTrampoline` SIGABRT); la imagen de Android 14 ya lo corrige.
 
 ---
 
-## 5. 遇到问题先做这一步：体检与自动检测
+## 5. Primer paso ante un problema: revisión y detección automática
 
-在翻本手册之前，先让软件自己查一遍——大多数问题它能自动修。
+Antes de buscar en este manual, deja que la aplicación revise el equipo: la mayoría de los problemas se pueden corregir automáticamente.
 
-### 5.1 本机体检 · 自动配置
+### 5.1 Revisión del equipo · configuración automática
 
-位置：设置 → 诊断与修复 → **开始体检**
+Ubicación: Configuración → Diagnóstico y reparación → **Iniciar revisión del sistema**
 
-- 查什么：CPU 虚拟化（VT-x/SVM）是否开、Hyper-V/虚拟机监控程序平台是否可用、显卡/显存/驱动、内存、系统版本、`emulator -accel-check`、AEHD 驱动。
-- 点「**应用推荐配置**」自动写安全项：内存 / 核心数 / 渲染分辨率 / 画质 / 无加速时强制软件模拟，并固化成一份本机驱动，以后自动套用。
-- 结果分级：`ok`（正常）/ `warn`（能用但建议优化）/ `bad`（不处理跑不起来）。每条都有颜色和说明。
+- Qué revisa: si la virtualización de la CPU (VT-x/SVM) está activa, si Hyper-V / la Plataforma de hipervisor está disponible, GPU/VRAM/controlador, memoria, versión del sistema, `emulator -accel-check` y el controlador AEHD.
+- Al hacer clic en «**Aplicar configuración recomendada**» se escriben valores seguros: memoria / núcleos / resolución de renderizado / calidad / emulación por software forzada cuando no hay aceleración. El resultado se guarda como un perfil del equipo y se aplica automáticamente en adelante.
+- Resultados por nivel: `ok` (correcto) / `warn` (funciona, pero conviene optimizar) / `bad` (no arranca sin resolverlo). Cada uno tiene color y explicación.
 
-需要你亲自做的只有两类：
-- **BIOS 虚拟化**：重启进 BIOS → 打开 Intel VT-x / AMD SVM → Enabled（这一步软件无法代劳）。
-- **Windows 功能 / 加速驱动**：见 6.1。
+Solo hay dos cosas que debes hacer tú:
+- **Virtualización en la BIOS**: reinicia, entra en la BIOS → activa Intel VT-x / AMD SVM → Enabled (la aplicación no puede hacerlo por ti).
+- **Funciones de Windows / controlador de aceleración**: ver 6.1.
 
-### 5.2 自动检测（自动 debug）
+### 5.2 Detección automática (depuración automática)
 
-位置：设置 → 诊断与修复 →「自动检测 · 智能诊断」
+Ubicación: Configuración → Diagnóstico y reparación → «Verificación automática · Diagnóstico inteligente»
 
-后台每 10 分钟把机器查一遍，按六类列问题，每条可**一键处理**（重启运行时、清锁、清孤儿进程、作废快照、清理磁盘、重置安卓网络……），修完自动复检：
+Cada 10 minutos revisa el equipo en segundo plano y agrupa los problemas por categorías; cada uno tiene una acción de **un clic** (reiniciar el entorno, limpiar bloqueos, cerrar procesos huérfanos, invalidar instantáneas, liberar disco, restablecer la red de Android…). Después de reparar, vuelve a comprobar:
 
-| 分类 | 覆盖的问题 |
+| Categoría | Problemas que cubre |
 |---|---|
-| 运行时 | 上次启动失败的真实原因、引导卡死、残留锁文件、孤儿模拟器进程、快照空壳、没有硬件加速 |
-| 设备连接 | adb 未授权、offline、运行时在跑但 adb 看不到设备 |
-| 存储 | 磁盘余量、数据分区配置与实际不符、共享目录不可写 |
-| 设置 | 屏幕方向与物理面板冲突、独立窗口下自动全屏不生效 |
-| 网络/日志 | 安卓侧没网、下载源不通、最近日志里的错误 |
+| Entorno de ejecución | Causa real del último fallo de inicio, arranque bloqueado, archivos de bloqueo residuales, procesos del emulador huérfanos, instantánea vacía, falta de aceleración por hardware |
+| Conexión de dispositivos | adb no autorizado, offline, el entorno está activo pero adb no ve el dispositivo |
+| Almacenamiento | Espacio libre, partición de datos configurada distinta de la real, carpeta compartida sin permisos de escritura |
+| Configuración | Orientación de pantalla en conflicto con el panel físico, pantalla completa automática que no funciona en ventana independiente |
+| Red/Registros | Android sin red, fuentes de descarga inaccesibles, errores en los registros recientes |
 
-> 两条原则：探测失败不会被当成问题（拿不到状态就报"不知道"，绝不瞎报）；同一个老问题不重复打扰。
+> Dos principios: si una comprobación falla, no se trata como problema (si no se puede obtener el estado, se informa «no se sabe», nunca se inventa); un mismo problema antiguo no se repite.
 
-### 5.3 导出诊断报告
+### 5.3 Exportar el informe de diagnóstico
 
-位置：设置 → 诊断与修复 → **导出诊断报告**（或系统集成页同名按钮）
+Ubicación: Configuración → Diagnóstico y reparación → **Exportar informe de diagnóstico** (o el botón con el mismo nombre en la página de integración con el sistema)
 
-报告是纯文本，含本机配置、自动选中的启动参数、日志和诊断结论。反馈问题时附上它，能大幅加快定位。
+El informe es texto plano e incluye la configuración del equipo, los parámetros de inicio elegidos automáticamente, los registros y las conclusiones del diagnóstico. Adjúntalo cuando reportes un problema: acelera mucho la localización.
 
-### 5.4 内置使用手册与自动教程
+### 5.4 Manual integrado y tutoriales automáticos
 
-从 0.6.3 起，本手册已经**嵌入软件**：主界面标题栏的「?」按钮、设置 → 关于里的「打开使用手册」都能直接打开，可搜索、滚动、打印/存 PDF。打开时会自动定位到与当前故障相关的章节。
+Este manual está **integrado en la aplicación**: se abre desde el botón «?» de la barra de título o desde Configuración → Acerca de → «Abrir manual de uso». Se puede buscar, desplazar e imprimir / guardar como PDF. Al abrirlo, se posiciona automáticamente en la sección relacionada con el fallo actual.
 
-自动检测/修复也会把教程送到你面前：
+La detección y la reparación automáticas también te acercan el tutorial:
 
-- 自动检测发现问题时，问题条目右侧有「教程」按钮，点开直达对应章节；
-- 硬件加速、安装失败、ARM 转译层、adb 授权、无声音等问题**自动修复失败后，会自动弹出相应教程**，不用再来这里翻；
-- 同一个教程在一次运行里只自动弹一次，不会反复打断你。
+- Cuando la detección automática encuentra un problema, el elemento tiene un botón «Tutorial» a la derecha que abre la sección correspondiente;
+- Si falla la reparación automática de aceleración por hardware, instalación, capa ARM, autorización de adb, sonido, etc., **se abre el tutorial correspondiente** sin que tengas que buscarlo aquí;
+- Un mismo tutorial solo se abre automáticamente una vez por ejecución, para no interrumpirte una y otra vez.
 
-> 手动打开：标题栏 `?` 按钮。想临时关掉自动弹出，可在自动检测设置里关闭通知，教程仍可从问题条目的「教程」按钮打开。
-
----
-
-## 6. 常见问题解决方案
-
-### 6.1 提示「未启用硬件加速」 / 开机很慢
-
-**症状**：设置/诊断里提示"当前没有硬件加速""硬件加速不可用"；开机慢到几分钟，画面掉帧。
-
-**先明确**：这通常是"慢"，不是"打不开"。ApkStart 已自动回退软件模拟。想要流畅才需要开加速。
-
-**按版本处理：**
-
-- **安装版 / 便携版**：设置 → 诊断与修复 → 本机体检 → 找到「未启用硬件加速」→ 点**修复**。会弹一次 UAC，自动开启 WHPX；若开不起来（系统不支持或你点了否），会自动改装 AEHD 驱动。
-- **微软商店（MSIX）版**：商店应用**不能自行提权**，点「修复」会打开「启用或关闭 Windows 功能」对话框：
-  1. 勾选 **「Windows 虚拟机监控程序平台」（HypervisorPlatform）**；
-  2. 确定后**重启电脑**一次。
-
-  也可以用**管理员 PowerShell** 执行：
-
-  ```powershell
-  dism /online /enable-feature /featurename:HypervisorPlatform /all /norestart
-  dism /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
-  ```
-
-> 两个坑：① 别只开 VirtualMachinePlatform，那不是模拟器要的加速；② 若 BIOS 里 VT-x/SVM 没开，先按 5.1 进 BIOS 打开，否则系统功能开了也没用。
-> 显卡驱动超过 3 年的，去厂商官网更新；但 ApkStart 不会自动装驱动（装错更糟）。某些老显卡/核显需要走兼容补丁，见设置 → 诊断与修复 → 驱动 · 兼容补丁。
+> Apertura manual: botón `?` de la barra de título. Si quieres desactivar temporalmente las ventanas automáticas, desactiva las notificaciones en la configuración de detección automática; el tutorial seguirá disponible en el botón «Tutorial» de cada problema.
 
 ---
 
-### 6.2 安装失败（INSTALL_FAILED_*）
+## 6. Soluciones a problemas comunes
 
-**症状**：装应用时报错，文案通常以"安装失败："开头，末尾带一个 `INSTALL_*` 错误码。
+### 6.1 Aviso de «aceleración por hardware no habilitada» / el inicio es muy lento
 
-ApkStart 会把英文原始错误翻译成中文。对照下表处理：
+**Síntomas**: la configuración o el diagnóstico indican «no hay aceleración por hardware» o «aceleración por hardware no disponible»; el inicio tarda varios minutos y la imagen pierde cuadros.
 
-| 错误码 | 含义 | 怎么办 |
-|---|---|---|
-| `INSTALL_FAILED_NO_MATCHING_ABIS` | 应用只提供 ARM 库，当前镜像没有 ARM 转译层 | **通常自动处理**：ApkStart 切换兼容镜像并重试。详见 [6.3](#63-系统镜像没有-arm-转译层--arm-应用装不上或闪退) |
-| `INSTALL_FAILED_OLDER_SDK` | 应用要求更高 Android 版本 | 需更高系统镜像；当前为 Android 14（API 34），极少触发 |
-| `INSTALL_PARSE_FAILED_NO_CERTIFICATES` | APK 无有效签名 | APK 损坏或非正规包，重新获取安装包 |
-| `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` / `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 与已装版本签名不一致 | 先卸载旧版再装 |
-| `INSTALL_FAILED_VERSION_DOWNGRADE` | 设备上已装更高版本 | 不能降级覆盖，装更高版本或先卸载 |
-| `INSTALL_FAILED_INSUFFICIENT_STORAGE` | 运行时磁盘空间不足 | 清理磁盘，或把运行时数据目录改到空间充足的盘（设置 → 系统集成） |
-| `INSTALL_FAILED_INVALID_APK` | APK 损坏/不完整 | 可能下载未完成，重新下载 |
-| `INSTALL_FAILED_INVALID_URI` | APK 路径含特殊字符/中文 | 把 APK 移到纯英文路径再装 |
-| `INSTALL_FAILED_ALREADY_EXISTS` | 已存在同名且签名不同 | 先卸载 |
-| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` | 面向很老 Android 的应用 | **自动处理**：ApkStart 用官方绕过参数重试 |
-| `INSTALL_FAILED_TEST_ONLY` | 测试专用包 | **自动处理**：自动加测试包参数重试 |
-| `INSTALL_FAILED_MISSING_SHARED_LIBRARY` | 依赖的设备特性/厂商库不存在 | 应用依赖特定厂商环境，模拟器无法提供 |
-| `INSTALL_FAILED_USER_RESTRICTION` | 系统限制安装 | 重启运行时后重试 |
-| `INSTALL_FAILED_CONFLICTING_PROVIDER` | 与已有应用 ContentProvider 冲突 | 卸载冲突应用 |
-| `INSTALL_FAILED_INTERNAL_ERROR` | 系统内部错误（多为空间不足或没开机完成） | 重启运行时，等开机完成后重试 |
+**Primero aclara**: normalmente es «lento», no «no abre». Apknative ya vuelve a la emulación por software. Solo necesitas activar la aceleración si quieres fluidez.
 
-> 若报的是上表之外的原始英文，直接按 5.3 导出诊断报告反馈。
+**Según la versión:**
 
----
+- **Instalador / portable**: Configuración → Diagnóstico y reparación → Revisión del equipo → busca «Aceleración por hardware no habilitada» → haz clic en **Reparar**. Aparecerá un aviso de UAC y se activará WHPX; si no se puede activar (el sistema no lo admite o respondes que no), se instalará el controlador AEHD.
+- **Versión de Microsoft Store (MSIX)**: las apps de la tienda **no pueden elevar permisos por sí mismas**; al hacer clic en «Reparar» se abre el cuadro «Activar o desactivar características de Windows»:
+  1. Marca **«Plataforma de hipervisor de Windows» (HypervisorPlatform)**;
+  2. Acepta y **reinicia el equipo** una vez.
 
-### 6.3 系统镜像没有 ARM 转译层 / ARM 应用装不上或闪退
+  También puedes usar **PowerShell como administrador**:
 
-**症状**：安装时报 `INSTALL_FAILED_NO_MATCHING_ABIS`，文案写着"应用只提供 ARM 原生库……当前系统镜像没有 ARM 转译层"；或应用装上后一启动就闪退，日志出现 `DoBadTrampoline`、`libndk_translation`、`UnsatisfiedLinkError`、`...so not found`。
-
-**原理**：0.6.3 用**一个通用 Android 14 镜像**同时支持 x86 和 ARM，翻译层已内置。老版本需要手动切换镜像，那个「通用兼容镜像（自动管理）」开关现在**仅用于旧配置兼容，正常无需手动动**。
-
-**ApkStart 会自动做什么：**
-
-1. 安装时若报 `NO_MATCHING_ABIS`，自动切换兼容镜像 → 重启运行时 → 把已装应用从本地 APK 备份重新灌回去 → 重新安装（见日志"正在切换到兼容镜像并重启运行时…"）。
-2. 若应用启动崩溃且日志明确指向 ARM 翻译层（如 `DoBadTrampoline`），自动切到 Android 14 兼容镜像重试（日志"检测到 ARM 翻译层崩溃，正在自动切换兼容镜像…"）。
-
-**你需要做的：**
-
-- **耐心等**：切换镜像会重启运行时，一次约 40 秒到 1 分钟，期间可能看到提示窗口。
-- **确认镜像已就位**：设置 → 常用与安装 → 运行时，看「通用兼容镜像（自动管理）」状态；若显示未下载，点「下载兼容镜像」（约 1.5 GB），完成后**重启运行时**生效。
-- **仍是闪退**：少数应用自带更深的反模拟检测（强制校验真实传感器、基带等），无法在模拟器里运行；这类应用会给出中文说明，属于限制，不是故障。
-
-**看到「红色『安装失败』+ 文案却说『正在自动切换兼容镜像后重试』」怎么办？**
-
-这是旧版的一个显示错误：镜像文件明明在磁盘上，但复用到一台没开翻译层的旧运行时，切换重试被跳过、直接报了失败，提示文案却照旧说"正在重试"。**你用的不是最新代码，请升级到 0.6.4 的最新构建**（本手册对应的版本已修复：安装前先探测当前运行时的真实翻译能力，不再只看镜像文件在不在；`NO_MATCHING_ABIS` 一定触发切换+重启+清旧快照后重装；二次仍失败会如实告知，不再谎称"正在重试"）。升级后再装一次即可。
-
-> 实测：红果免费短剧（com.phoenix.read，arm64-v8a-only）在 Android 14 镜像 + 新版翻译层下可正常安装、进入推荐流并播放视频。当前运行时 `ro.product.cpu.abilist` = `x86_64,arm64-v8a`，翻译层已生效。
-
----
-
-### 6.4 adb 未授权（允许 USB 调试）
-
-**症状**：诊断里报"adb 未授权"或"安卓调试授权未完成"，`adb devices` 显示 `unauthorized`，应用一直起不来。
-
-**正确做法（按顺序）：**
-
-1. 看屏幕上有没有一个模拟器窗口弹着 **「允许 USB 调试？」** 对话框——去那个窗口点**允许**，并勾选 **「一律允许使用这台计算机进行调试」**，之后就不会再问。
-2. 若窗口点不动或一直不出现：设置 → 运行时 → **重置安卓数据 / 清空安卓数据**后重试（会清掉已装应用，APK 文件都在，会自动重装，不影响系统本身）。
-
-> ⚠️ **千万不要去删 `%USERPROFILE%\.android\adbkey`**。实测那是反向操作：Android 只在 `adb_keys` 文件不存在时才写入新公钥；你换了新私钥，系统里存的旧公钥仍然生效，两者对不上，会永远授权不了。
-
-> 命令行排查：ApkStart 的 adb 服务跑在**专用端口 5044**（和你自己的 5037 完全隔开）：
-> ```powershell
-> $env:ANDROID_ADB_SERVER_PORT = 5044
-> adb devices    # 应看到 emulator-5554
-> ```
-> 不要对 5555 端口手动 `adb connect`——Play 镜像会弹"允许 USB 调试"盖在应用上，看起来像程序坏了。
-
----
-
-### 6.5 双击图标没反应 / 一直转圈 / 出现带旋转按钮的窗口
-
-这类问题几乎都指向**运行入口或窗口接管**。按下面顺序查。
-
-**① 确认你用的是新版程序**
-
-- 看日志 `%APPDATA%\ApkStart\logs\app.log` 开头：`start v0.6.4` 才对。若显示 `v0.5.x`，说明桌面/开始菜单图标指向了旧版目录。
-- 旧版（0.5.x）没有内置运行时、默认嵌入窗口 → "很慢 + 带旋转按钮的壳窗口"。换成 0.6.4，并把快捷方式指到新版 `ApkStart.exe`。
-
-**② 开机时长要有预期**
-
-冷启动约 23~48 秒、换向重启约 50 秒是正常范围。这期间图标点了像"没反应"，其实在后台开机。**不要连点多次**：连点会让第二个实例接管模拟器，而第一个实例退出时的收尾可能把模拟器一起关掉，导致失败（0.6.3 已加 `owner.pid` 保护，但排队等待仍看起来像没反应）。点一次，等它起来。
-
-**③ 原生窗口没接管 → 退回带旋转按钮的嵌入窗口**
-
-若日志出现 `attach failed`、`emu:0`，说明窗口代理没找到模拟器窗口，程序退回嵌入模式（就是你看到的带标题栏+旋转按钮的壳窗口）。
-- 从目录联接 / 非标准路径启动时容易触发；0.6.3 已让代理解析真实路径再匹配。若仍出现，附日志反馈。
-
-**④ 重置安卓数据（最后手段）**
-
-设置 → 常用与安装 → **重置安卓数据**（有二次确认）。会清掉已装应用和数据，但保留系统本身，应用清单保留、点开会自动重装。适用于数据分区损坏、`/data` 挂不上导致的各种打不开。
-
----
-
-### 6.6 其它启动类问题速查表
-
-这些运行时错误 ApkStart 大多**已自动处理**；下表说明它做了什么、以及你还能做什么。若自动处理无效，按 5.3 导出诊断报告。
-
-| 诊断标题 | 自动处理 | 你还能做 |
-|---|---|---|
-| 硬件加速不可用 | 回退软件模拟 | 按 6.1 开启加速 |
-| 内存分配失败 | 下调内存与核心数 | 关闭占内存的程序 |
-| 模拟器端口被占用 | 自动换空闲端口 | 退出其它模拟器（夜神/MuMu/蓝叠）或重启 |
-| 残留锁文件 / "Running multiple emulators with the same AVD" | 自动清 AVD 锁并重试 | 确认没有别的模拟器在用同一运行时 |
-| 系统镜像缺失/损坏/与旧数据不兼容 | 用干净用户数据重新开机 | 设置 → 运行时删镜像重下 |
-| 快速启动快照损坏 | 丢弃旧快照走冷启动 | 下次正常退出会重建；或关掉快照 |
-| 运行时组件被删/缺 VC++ 运行库 | — | 把 ApkStart 加杀毒白名单后重新解压；安装微软 VC++ 2015-2022 运行库 |
-| 磁盘空间不足 | — | 把运行时目录改到空间充足的盘；关掉快照/调小数据分区 |
-| 路径含中文/特殊字符 | 自动改用短路径 | 把 ApkStart 移到纯英文目录（如 `C:\ApkStart`） |
-| CPU 缺少指令集（AVX/SSE4） | — | 多为警告仍可开机；否则换支持 VT-x/AVX 的机器或旧版引擎 |
-| 当前运行时不接受该 GPU 模式 | 按引擎版本重选可用的 GPU 模式 | — |
-| 显卡/未知错误 | 多组参数自动重试 | 更新显卡驱动；或写兼容补丁；仍不行导出诊断报告 |
-
-**桌面图标显示成 ApkStart 的图标 / 空白图标**：设置 → 系统集成 → **重建快捷方式**（按当前应用清单重写桌面和开始菜单的快捷方式，连同图标和任务栏身份一起修）。若快捷方式被挪过位置导致路径失效，也要重建。
-
----
-
-### 6.7 应用没有声音 / 声音很小
-
-**症状**：安卓应用里视频、提示音完全没声；或 Windows 其它软件有声、只有 ApkStart 里的应用没声。
-
-**先分清**：如果系统本身也没声音，先去解决 Windows 音频；只有 ApkStart 里的应用没声才按下面查。
-
-1. **Windows 音量与输出设备**：点任务栏音量图标，确认没有静音、音量不为 0，输出设备选的是你正在用的耳机/音箱。打开「音量合成器」，看 ApkStart / 安卓运行时那一行是不是被单独静音或拉到 0。
-2. **应用内音量**：有些应用第一次进入会把媒体音量设成 0，在应用自己的设置或安卓侧音量键里调大。B 站/抖音等还可能在应用内单独关了自动播放声音。
-3. **ApkStart 的声音开关**：设置 → 性能与资源 → **安卓声音**必须勾选。自动检测会检查这一项；若发现被关掉，会在「设置 → 诊断与修复」里报出来，点「处理」即可一键打开。**改完必须重启一次安卓运行时**（声音与麦克风都关掉时才会以 `-no-audio` 启动，运行中改了不会立刻出声）。
-4. **Windows 音频服务**：按 `Win+R` 输入 `services.msc`，找到 **Windows Audio**，确认状态为「正在运行」、启动类型为「自动」。若被禁用了，右键启动；这也会被 0.6.3 的自动检测发现并提示。管理员 PowerShell 可执行 `net start Audiosrv`。
-5. **蓝牙耳机 / 多输出设备**：切到蓝牙耳机后 Windows 有时不会把已运行的程序迁过去。断开重连耳机，或重启一次安卓运行时。
-6. **还是没声**：在「设置 → 诊断与修复 → 导出诊断报告」后反馈；报告会带上声音开关与音频服务状态，能直接定位到底是配置、系统服务还是应用本身的问题。
-
-> 自动修复失败时，软件会自动打开这一节。如果你关掉了自动检测通知，也可以从自动检测问题条目的「教程」按钮或标题栏 `?` 手动进来。
-
----
-
-### 6.8 商店版启动失败 / 0xC0000135（DLL 加载失败）
-
-**症状**：点开应用后一直转圈或直接退出，诊断报告里出现退出码 `0xC0000135`（十进制 `3221225781`）。多见于**从微软商店安装**的版本。
-
-**先纠正一个常见误判**：`0xC0000135` 只表示「某个 DLL 没加载成功」，**不等于**一定是缺 VC++ 运行库、也不等于一定是杀毒软件删了文件。同一个退出码背后有三种可能，别只按第一种反复重装：
-
-1. **商店（MSIX）版的路径限制**：商店版装在只读的 `C:\Program Files\WindowsApps\...` 目录里。安卓运行时从这个目录拉起 `qemu` 等子进程时，子进程按相对路径找 DLL，可能被容器的路径重定向 / 环境隔离打断，找不到依赖就退出 `0xC0000135`。这是商店版特有、且无法靠重装 VC++ 解决的问题。
-2. **确实缺少 VC++ 运行库**：安卓运行时（Qt6 / qemu）依赖微软 VC++ 2015-2022（x64）。设置 → 诊断与修复里若明确报「缺少 VC++ 运行库（x64）」，那是**实测 dll 文件不存在**，可以点「处理」一键安装。
-3. **杀毒软件隔离了运行时文件**：运行时目录里的 dll 被隔离 / 删除，也会报这个码。把 ApkStart 的安装目录和运行时数据目录加入杀毒白名单，再重新安装一次。
-
-**按顺序排查**：
-
-1. **看诊断是不是真的缺 VC++**：如果设置里报的是「缺少 VC++ 运行库（x64）」这一条，点它的一键修复。装完重启电脑再试。**不要**因为退出码是 `0xC0000135` 就去重装——先确认这一条确实报了。
-2. **确认没报 VC++、却仍失败 → 多半是商店版路径问题**：这是当前最可能的原因。依次试：
-   - 完全退出 ApkStart（托盘图标 → 退出），重新打开；
-   - 检查杀毒软件的「受控文件夹访问 / 勒索软件防护」，把 ApkStart 加入白名单后重启；
-   - 若仍不行，用**便携版**（GitHub / Gitee 仓库 Releases 里的 `ApkStart-win64-portable`）放到纯英文目录（如 `C:\ApkStart`）运行——便携版不装在 WindowsApps 下，能直接绕开这个限制。
-3. **想拿到确切的失败 DLL 名**（进阶）：反馈问题时，最有价值的是告诉开发者到底缺的是哪个 dll。可在事件查看器 → Windows 日志 → 应用程序里找 ApkStart / emulator 的 `Application Error`，看 `FaultingModuleName` 字段；或在「设置 → 诊断与修复 → 导出诊断报告」后把报告一起反馈。
-4. **adb 也崩溃怎么办**：若事件日志里另有 `adb.exe` 报 `0xC0000409`，那是另一条独立问题（设备连接异常），不是 emulator 退出的直接原因，可先按上面 1–3 处理启动，adb 问题在反馈时单独说明。
-
-> 这一节会自动弹出：当启动失败 / 修复失败被判定为 DLL 类问题时，软件会直接打开到这里。也可随时从自动检测条目的「教程」按钮或标题栏 `?` 手动进入。
-
----
-
-### 6.9 应用用不到麦克风 / 无法语音通话录音
-
-**症状**：应用里的语音消息、通话、录音、扫一扫语音等失效，提示「没有麦克风 / 录音设备不可用」。
-
-1. **ApkStart 的麦克风开关**：设置 → 性能与资源 → **麦克风输入**必须勾选。默认开启；若被关掉，自动检测会在「设置 → 诊断与修复」里报「麦克风输入已在设置里关闭」，点「处理」一键打开并重启运行时。**改完必须重启一次安卓运行时**（开关决定模拟器是否向安卓暴露录音设备）。
-2. **Windows 麦克风权限**：`设置 → 隐私和安全性 → 麦克风`，确认「允许应用访问麦克风」和「允许桌面应用访问麦克风」都已打开——安卓运行在桌面应用里，这一项没开会导致系统层面拿不到麦克风。
-3. **确认 Windows 能录音**：用系统自带的「语音记录器」录一段，确认麦克风本身和输入设备（耳机麦克风 / 摄像头麦克风 / 独立麦）工作正常、没有静音。
-4. **输入设备选对**：如果插了多个麦克风，在 Windows「声音设置 → 输入」里把要用的那个设为默认设备，模拟器会用系统默认输入设备。
-5. **声音与麦克风的关系**：只有「安卓声音」和「麦克风输入」**两个都关掉**时，模拟器才会完全关闭音频子系统以省 CPU；只要开着一个，另一项就能正常工作。
-
-> 麦克风被关掉时，应用侧只是「查不到录音设备」，不会有明显报错。自动检测负责把这件事主动报给你；也可以从标题栏 `?` 手动进入这一节。
-
----
-
-### 6.10 独显 / 核显渲染（显卡偏好）
-
-**症状**：电脑明明有独立显卡，应用画面却发卡、掉帧；或笔记本发热耗电严重，想用核显省电。
-
-ApkStart 的安卓画面用 `-gpu host` 走硬件渲染，真正调用电脑的显卡。0.6.4 起默认让所有显卡（NVIDIA / AMD / Intel）都优先走 host，不再像旧版那样把 AMD/Intel 一律降到软件渲染——那等于主动放弃显卡。若 host 在这台机器上崩溃，会自动降级到软件后端，不影响使用。
-
-**指定用哪块显卡**：电脑同时有独显和核显时，Windows 有时会把模拟器分到核显。设置 → 性能与资源 → **显卡偏好**可以明确指定：
-
-| 选项 | 适用 |
-|---|---|
-| 系统默认（推荐） | 让 Windows 按电源/负载自己选，多数机器最省心 |
-| 独显优先 | 游戏、视频、需要高帧率；更耗电发热 |
-| 核显优先 | 轻应用、挂机、笔记本省电；性能弱一些 |
-
-- 这一项通过 Windows 的「图形性能偏好」（UserGpuPreferences）对模拟器进程生效，**仅 Windows 10 1803 及以上有效**，老系统会自动忽略、不影响启动。
-- 选完在**下一次启动安卓运行时**生效；设置页会显示当前是否已生效。
--  AMD 老驱动上 host 偶有崩溃：可更新显卡驱动；仍不行可在「设置 → 诊断与修复 → 驱动 · 兼容补丁」启用自带的 AMD 核显 swangle 示例补丁，把渲染固定到更稳的后端。
-
-### 6.11 界面语言（多语言）
-
-ApkStart 的界面支持 **简体中文 / English / Русский / Tiếng Việt / Español / Português / 日本語 / 한국어** 八种语言，另有「跟随系统」。
-
-- **首次打开**：全新安装会先弹语言选择卡，选完立即生效；老用户升级不弹，界面语言保持原样。
-- **随时切换**：设置 → 基本 → **显示语言**，选中即刻重译整个界面，不重启、不打断正在运行的应用。
-- **跟随系统**：按 Windows 显示语言自动选（中文系统→中文，其它语言按匹配项选，识别不了→English）。
-- 界面语言只影响 ApkStart 自己的窗口/设置/提示；**安卓系统语言**是另一回事，在「设置 → 运行时与环境 → 系统语言」单独设置。内置手册、部分底层诊断文案暂为中文，缺失译文会自动回退中文，不影响功能。
-
-### 6.12 用自己下载的系统镜像
-
-默认镜像由 ApkStart 自动准备。若你已自行下载好 Android 系统镜像（例如从官方渠道下载，或从别的 Android 模拟器拷来），可以让 ApkStart 直接用它，不再联网下载：
-
-1. 准备一个目录，里面要有 **`system.img`** 和 **`kernel-ranchu`**（或 `kernel`）。Android SDK 的 `system-images\android-XX\tag\abi\` 目录就是这种结构，可直接指过去。
-2. 设置 → 性能与资源 → **自定义系统镜像目录**：点「选择目录」选中该目录，或手动填入路径。
-3. 保存后优先使用这个镜像；下次启动安卓运行时生效。设置页会提示目录是否有效（缺文件会红字说明）。
-4. 清空输入框即恢复使用内置镜像。
-
-> 注意：自定义镜像需与 x86_64 架构兼容；换镜像等同于换系统，已装应用和存档可能不兼容，首次启动会自动重建数据（应用需重装）。
-
----
-
-## 7. 命令行参考
-
-```
-ApkStart.exe                          打开主界面
-ApkStart.exe <路径\to.apk>            安装 APK
-ApkStart.exe --launch <包名>          直接启动应用（桌面快捷方式用的就是这条）
+```powershell
+dism /online /enable-feature /featurename:HypervisorPlatform /all /norestart
+dism /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
 ```
 
+> Dos trampas: ① no actives solo VirtualMachinePlatform, esa no es la aceleración que necesita el emulador; ② si VT-x/SVM no está activo en la BIOS, actívalo primero según 5.1; de lo contrario, activar la función de Windows no servirá.
+> Si el controlador de la GPU tiene más de 3 años, actualízalo desde el sitio del fabricante; Apknative no instala controladores automáticamente (instalar uno equivocado es peor). Algunas GPU antiguas o integradas necesitan un parche de compatibilidad: Configuración → Diagnóstico y reparación → Controladores · parches de compatibilidad.
+
 ---
 
-## 8. 数据与目录说明
+### 6.2 Error de instalación (INSTALL_FAILED_*)
 
-| 用途 | 位置 |
+**Síntomas**: al instalar una app aparece un error que suele empezar por «Error de instalación:» y termina con un código `INSTALL_*`.
+
+Apknative traduce al español el error original en inglés. Consulta la tabla:
+
+| Código de error | Significado | Qué hacer |
+|---|---|---|
+| `INSTALL_FAILED_NO_MATCHING_ABIS` | La app solo incluye bibliotecas ARM y la imagen actual no tiene la capa de traducción ARM | **Normalmente automático**: Apknative cambia a la imagen de compatibilidad y reintenta. Ver [6.3](#63-la-imagen-del-sistema-no-tiene-la-capa-de-traduccion-arm-las-apps-arm-no-se-instalan-o-se-cierran) |
+| `INSTALL_FAILED_OLDER_SDK` | La app exige una versión de Android más reciente | Hace falta una imagen más nueva; la actual es Android 14 (API 34), así que rara vez ocurre |
+| `INSTALL_PARSE_FAILED_NO_CERTIFICATES` | El APK no tiene una firma válida | El APK está dañado o no es un paquete oficial; consigue de nuevo el instalador |
+| `INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES` / `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | La firma no coincide con la versión instalada | Desinstala la versión anterior y vuelve a instalar |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | Ya hay una versión más nueva instalada | No se puede sobrescribir con una versión menor; instala una más nueva o desinstala primero |
+| `INSTALL_FAILED_INSUFFICIENT_STORAGE` | No hay espacio suficiente en el disco del entorno | Libera espacio o mueve la carpeta de datos del entorno a una unidad con espacio (Configuración → Integración con el sistema) |
+| `INSTALL_FAILED_INVALID_APK` | APK dañado o incompleto | Puede que la descarga no haya terminado; vuelve a descargarlo |
+| `INSTALL_FAILED_INVALID_URI` | La ruta del APK contiene caracteres especiales o chinos | Mueve el APK a una ruta solo con caracteres ASCII y vuelve a instalar |
+| `INSTALL_FAILED_ALREADY_EXISTS` | Ya existe una app con el mismo nombre y otra firma | Desinstala primero |
+| `INSTALL_FAILED_DEPRECATED_SDK_VERSION` | La app apunta a un Android muy antiguo | **Automático**: Apknative reintenta con el parámetro oficial de omisión |
+| `INSTALL_FAILED_TEST_ONLY` | Paquete solo para pruebas | **Automático**: añade el parámetro de paquete de prueba y reintenta |
+| `INSTALL_FAILED_MISSING_SHARED_LIBRARY` | Falta una función del dispositivo o una biblioteca del fabricante | La app depende de un entorno de fabricante que el emulador no puede ofrecer |
+| `INSTALL_FAILED_USER_RESTRICTION` | El sistema restringe la instalación | Reinicia el entorno y vuelve a intentarlo |
+| `INSTALL_FAILED_CONFLICTING_PROVIDER` | Conflicto de ContentProvider con una app existente | Desinstala la app en conflicto |
+| `INSTALL_FAILED_INTERNAL_ERROR` | Error interno del sistema (suele ser falta de espacio o un arranque incompleto) | Reinicia el entorno, espera a que termine el arranque y reintenta |
+
+> Si el error original en inglés no aparece en esta tabla, exporta el informe de diagnóstico según 5.3 y envíalo como comentario.
+
+---
+
+### 6.3 La imagen del sistema no tiene la capa de traducción ARM / las apps ARM no se instalan o se cierran
+
+**Síntomas**: al instalar aparece `INSTALL_FAILED_NO_MATCHING_ABIS` con un texto que indica que la app solo trae bibliotecas ARM nativas y que la imagen actual no tiene la capa de traducción ARM; o la app se instala pero se cierra al abrir y en el registro aparecen `DoBadTrampoline`, `libndk_translation`, `UnsatisfiedLinkError` o `...so not found`.
+
+**Principio**: la versión actual usa **una sola imagen universal de Android 14** que admite x86 y ARM, con la capa de traducción incluida. Las versiones antiguas había que cambiar de imagen a mano; el interruptor «Imagen de compatibilidad genérica (gestionada automáticamente)» ahora **solo existe por compatibilidad con configuraciones antiguas y normalmente no hay que tocarlo**.
+
+**Qué hace Apknative automáticamente:**
+
+1. Si al instalar aparece `NO_MATCHING_ABIS`, cambia a la imagen de compatibilidad → reinicia el entorno → vuelve a cargar las apps instaladas desde la copia local del APK → reinstala (en el registro verás que está cambiando a la imagen de compatibilidad y reiniciando el entorno).
+2. Si la app se cierra al abrir y el registro apunta claramente a la capa de traducción ARM (por ejemplo, `DoBadTrampoline`), cambia automáticamente a la imagen de compatibilidad de Android 14 y reintenta (en el registro verás que detectó el fallo de la capa ARM y está cambiando de imagen).
+
+**Lo que debes hacer:**
+
+- **Ten paciencia**: cambiar de imagen reinicia el entorno; tarda entre 40 segundos y 1 minuto, y durante ese tiempo puede aparecer una ventana de aviso.
+- **Confirma que la imagen está lista**: Configuración → General y instalación → Entorno de ejecución, revisa el estado de «Imagen de compatibilidad genérica (gestionada automáticamente)». Si aparece como no descargada, pulsa «Descargar imagen de compatibilidad» (unos 1.5 GB) y, al terminar, **reinicia el entorno**.
+- **Sigue cerrándose**: algunas apps incluyen comprobaciones antiemulación más profundas (verifican sensores reales, banda base, etc.) y no pueden ejecutarse en un emulador; en ese caso la app muestra una explicación y es una limitación, no un fallo.
+
+**¿Ves «Error de instalación» en rojo pero el texto dice que se reintentará tras cambiar a la imagen de compatibilidad?**
+
+Es un error de visualización de versiones anteriores: el archivo de imagen estaba en el disco, pero se reutilizaba un entorno antiguo sin la capa de traducción, se omitía el reintento y se informaba del fallo, mientras el texto seguía diciendo que se estaba reintentando. **No estabas usando el código más reciente; actualiza a la compilación actual de v1.0.0** (la versión de este manual ya lo corrige: antes de instalar se comprueba la capacidad real de traducción del entorno, no solo si existe el archivo de imagen; `NO_MATCHING_ABIS` siempre activa el cambio de imagen, el reinicio y la limpieza de instantáneas antiguas antes de reinstalar; si vuelve a fallar, lo informa con sinceridad y ya no dice que está reintentando). Después de actualizar, instala otra vez.
+
+> Prueba real: Hongguo Free Short Drama (`com.phoenix.read`, solo arm64-v8a) se instala, entra en el feed de recomendaciones y reproduce video con la imagen de Android 14 y la capa de traducción nueva. El entorno actual tiene `ro.product.cpu.abilist` = `x86_64,arm64-v8a`, así que la capa de traducción está activa.
+
+---
+
+### 6.4 adb no autorizado (permitir depuración USB)
+
+**Síntomas**: el diagnóstico indica «adb no autorizado» o «autorización de depuración de Android incompleta», `adb devices` muestra `unauthorized` y la app no arranca.
+
+**Procedimiento correcto (en orden):**
+
+1. Busca en pantalla una ventana del emulador con el diálogo **«¿Permitir depuración USB?»**: ve a esa ventana, pulsa **Permitir** y marca **«Permitir siempre desde este equipo»**; después no volverá a preguntar.
+2. Si la ventana no responde o no aparece: Configuración → Entorno de ejecución → **Restablecer datos de Android / Borrar datos de Android** y reintenta (se borran las apps instaladas; los archivos APK se conservan y se reinstalan automáticamente, sin afectar al sistema).
+
+> ⚠️ **No borres `%USERPROFILE%\.android\adbkey`**. En pruebas, eso produce el efecto contrario: Android solo escribe la clave pública nueva cuando el archivo `adb_keys` no existe; si cambias la clave privada, la clave pública antigua guardada en el sistema sigue vigente, no coinciden y la autorización nunca se completa.
+
+> Para revisar desde la línea de comandos: el servidor adb de Apknative usa el **puerto dedicado 5044** (completamente separado de tu 5037):
+
+```powershell
+$env:ANDROID_ADB_SERVER_PORT = 5044
+adb devices    # deberías ver emulator-5554
+```
+
+> No ejecutes `adb connect` manualmente al puerto 5555: la imagen de Play mostrará «Permitir depuración USB» encima de la app y parecerá que el programa está roto.
+
+---
+
+### 6.5 El icono no hace nada / el inicio se queda girando / aparece una ventana con botón de rotación
+
+Estos problemas casi siempre apuntan al **punto de entrada o a la toma de control de la ventana**. Revisa en este orden.
+
+**① Confirma que usas el programa nuevo**
+
+- Mira el inicio del registro `%APPDATA%\apknative\logs\app.log`: debe decir `start v1.0.0`. Si muestra `v0.5.x`, los iconos del escritorio o del menú Inicio apuntan a la carpeta antigua.
+- Las versiones antiguas (0.5.x) no incluyen el entorno y usan la ventana integrada por defecto → «muy lento + ventana contenedora con botón de rotación». Cambia a v1.0.0 y apunta los accesos directos al `Apknative.exe` nuevo.
+
+**② Ten expectativas realistas sobre el tiempo de arranque**
+
+Un arranque en frío de 23 a 48 segundos y un reinicio por cambio de orientación de unos 50 segundos están dentro de lo normal. Durante ese tiempo, el icono parece «no hacer nada», pero el arranque ocurre en segundo plano. **No hagas clic varias veces**: varios clics hacen que la segunda instancia tome el control del emulador y que la primera, al salir, pueda cerrarlo y provocar el fallo (las versiones actuales incluyen la protección `owner.pid`, pero la espera en cola sigue pareciendo que no responde). Haz clic una vez y espera.
+
+**③ La ventana nativa no toma el control → vuelve a la ventana integrada con botón de rotación**
+
+Si en el registro aparecen `attach failed` o `emu:0`, el proxy de ventanas no encontró la ventana del emulador y el programa volvió al modo integrado (la ventana contenedora con barra de título y botón de rotación).
+- Es fácil que ocurra al iniciar desde una unión de directorios o una ruta no estándar; las versiones actuales resuelven la ruta real antes de comparar. Si sigue pasando, adjunta el registro al reportar.
+
+**④ Restablecer los datos de Android (último recurso)**
+
+Configuración → General y instalación → **Restablecer datos de Android** (pide una segunda confirmación). Borra las apps y los datos instalados, pero conserva el sistema; la lista de apps se mantiene y al abrirlas se reinstalan. Sirve para daños en la partición de datos y para los casos en que `/data` no se monta y la app no abre.
+
+---
+
+### 6.6 Tabla rápida de otros problemas de inicio
+
+La mayoría de estos errores del entorno **ya se manejan automáticamente**; la tabla explica qué hace Apknative y qué más puedes hacer. Si la reparación automática no funciona, exporta el informe de diagnóstico según 5.3.
+
+| Título del diagnóstico | Manejo automático | Qué más puedes hacer |
+|---|---|---|
+| Aceleración por hardware no disponible | Vuelve a la emulación por software | Activa la aceleración según 6.1 |
+| Error de asignación de memoria | Reduce memoria y núcleos | Cierra programas que consumen memoria |
+| Puerto del emulador ocupado | Cambia a un puerto libre | Cierra otros emuladores (Nox/MuMu/BlueStacks) o reinicia |
+| Archivo de bloqueo residual / «Running multiple emulators with the same AVD» | Limpia el bloqueo del AVD y reintenta | Confirma que ningún otro emulador use el mismo entorno |
+| Imagen del sistema ausente, dañada o incompatible con datos antiguos | Arranca con datos de usuario limpios | Configuración → Entorno de ejecución: borra la imagen y vuelve a descargarla |
+| Instantánea de inicio rápido dañada | Descarta la instantánea y arranca en frío | Se reconstruye al salir correctamente; o desactiva las instantáneas |
+| Componentes del entorno eliminados / falta la biblioteca VC++ | — | Añade Apknative a la lista blanca del antivirus y vuelve a descomprimir; instala Microsoft VC++ 2015-2022 |
+| Espacio en disco insuficiente | — | Mueve la carpeta del entorno a una unidad con espacio; desactiva instantáneas o reduce la partición de datos |
+| Ruta con caracteres especiales o chinos | Usa una ruta corta automáticamente | Mueve Apknative a una carpeta solo con caracteres ASCII (por ejemplo, `C:\Apknative`) |
+| CPU sin instrucciones AVX/SSE4 | — | Suele ser solo una advertencia y puede arrancar; si no, usa un equipo con VT-x/AVX o un motor anterior |
+| El entorno actual no acepta ese modo de GPU | Vuelve a elegir un modo de GPU compatible con la versión del motor | — |
+| GPU / error desconocido | Reintenta con varias combinaciones de parámetros | Actualiza el controlador de la GPU; escribe un parche de compatibilidad; si sigue igual, exporta el informe de diagnóstico |
+
+**El icono del escritorio muestra el icono de Apknative / un icono en blanco**: Configuración → Integración con el sistema → **Reconstruir accesos directos** (reescribe los accesos del escritorio y del menú Inicio según la lista actual de apps, y corrige también los iconos y la identidad en la barra de tareas). Si moviste un acceso directo y su ruta dejó de ser válida, también hay que reconstruirlo.
+
+---
+
+### 6.7 La aplicación se queda sin sonido / el volumen es muy bajo
+
+**Síntomas**: los videos o los avisos de una app Android no suenan; o el resto de programas de Windows suena, pero las apps dentro de Apknative no.
+
+**Primero distingue**: si el sistema completo tampoco tiene sonido, resuelve primero el audio de Windows; solo si las apps dentro de Apknative no suenan, sigue estos pasos.
+
+1. **Volumen y dispositivo de salida de Windows**: haz clic en el icono de volumen de la barra de tareas, confirma que no está silenciado, que el volumen no es 0 y que la salida es la que estás usando (audífonos o bocinas). Abre el «Mezclador de volumen» y revisa que la línea de Apknative / el entorno de Android no esté silenciada o en 0.
+2. **Volumen dentro de la app**: algunas apps ponen el volumen de medios en 0 la primera vez; súbelo en la configuración de la propia app o con las teclas de volumen de Android. Bilibili, Douyin y similares también pueden tener desactivado el sonido de reproducción automática dentro de la app.
+3. **Interruptor de sonido de Apknative**: Configuración → Rendimiento y recursos → **Sonido de Android** debe estar marcado. La detección automática revisa esta opción; si la encuentra desactivada, la muestra en Configuración → Diagnóstico y reparación y puedes pulsar «Resolver» para activarla. **Debes reiniciar el entorno de Android una vez después de cambiarla** (si el sonido y el micrófono están apagados, se inicia con `-no-audio`; cambiarlo en caliente no hace que suene de inmediato).
+4. **Servicio de audio de Windows**: pulsa `Win+R`, escribe `services.msc` y busca **Windows Audio**; confirma que está «En ejecución» y que el tipo de inicio es «Automático». Si está deshabilitado, inícialo con clic derecho. La detección automática también lo encuentra y avisa. En PowerShell como administrador puedes ejecutar `net start Audiosrv`.
+5. **Audífonos Bluetooth / varias salidas**: al cambiar a audífonos Bluetooth, Windows a veces no mueve los programas que ya estaban en ejecución. Desconecta y vuelve a conectar los audífonos, o reinicia el entorno de Android una vez.
+6. **Sigue sin sonido**: exporta el informe desde Configuración → Diagnóstico y reparación → Exportar informe de diagnóstico y envíalo como comentario; el informe incluye el estado del interruptor de sonido y del servicio de audio, lo que permite saber si el problema es de configuración, del servicio del sistema o de la propia app.
+
+> Si la reparación automática falla, la aplicación abre esta sección. Si desactivaste los avisos de detección automática, también puedes entrar manualmente desde el botón «Tutorial» del problema o desde el botón `?` de la barra de título.
+
+---
+
+### 6.8 La versión de Microsoft Store no inicia / 0xC0000135 (error al cargar DLL)
+
+**Síntomas**: al abrir una app se queda girando o se cierra, y el informe de diagnóstico muestra el código de salida `0xC0000135` (decimal `3221225781`). Es más frecuente en la **versión instalada desde Microsoft Store**.
+
+**Primero corrige una interpretación errónea frecuente**: `0xC0000135` solo indica que «un DLL no se pudo cargar»; **no significa** que falte la biblioteca VC++ ni que el antivirus haya eliminado un archivo. El mismo código puede tener tres causas; no reinstales una y otra vez pensando solo en la primera:
+
+1. **Límite de rutas de la versión de Microsoft Store (MSIX)**: se instala en la carpeta de solo lectura `C:\Program Files\WindowsApps\...`. Cuando el entorno de Android inicia subprocesos como `qemu` desde esa carpeta, el subproceso busca DLL por ruta relativa y la redirección de rutas o el aislamiento del contenedor puede interrumpirlo; si no encuentra la dependencia, sale con `0xC0000135`. Es propio de la versión de Store y no se resuelve reinstalando VC++.
+2. **Falta real de la biblioteca VC++**: el entorno de Android (Qt6 / qemu) depende de Microsoft VC++ 2015-2022 (x64). Si Configuración → Diagnóstico y reparación indica «Falta la biblioteca VC++ (x64)», significa que **comprobó que el archivo DLL no existe**; puedes pulsar «Resolver» para instalarla con un clic.
+3. **El antivirus puso en cuarentena archivos del entorno**: si un DLL de la carpeta del entorno se aísla o se elimina, también aparece este código. Añade la carpeta de instalación de Apknative y la carpeta de datos del entorno a la lista blanca del antivirus y vuelve a instalar.
+
+**Revisa en este orden:**
+
+1. **Comprueba si realmente falta VC++**: si la configuración muestra «Falta la biblioteca VC++ (x64)», usa la reparación con un clic. Reinicia el equipo y prueba. **No** reinstales solo porque el código sea `0xC0000135`: primero confirma que ese aviso aparece.
+2. **No hay aviso de VC++ y aun así falla → probablemente sea el problema de rutas de Store**: es la causa más probable ahora. Prueba en orden:
+   - Cierra Apknative por completo (icono de la bandeja → Salir) y vuelve a abrirlo;
+   - Revisa el «Acceso controlado a carpetas / Protección contra ransomware» del antivirus, añade Apknative a la lista blanca y reinicia;
+   - Si sigue igual, usa la **versión portable** (`Apknative-win64-portable` de Releases en GitHub) en una carpeta solo con caracteres ASCII (por ejemplo, `C:\Apknative`): la portable no se instala en WindowsApps y evita esta limitación.
+3. **Obtener el nombre exacto del DLL que falla** (avanzado): lo más útil al reportar es decir qué DLL falta. En el Visor de eventos → Registros de Windows → Aplicación, busca el `Application Error` de Apknative / emulator y revisa el campo `FaultingModuleName`; o adjunta el informe exportado desde Configuración → Diagnóstico y reparación → Exportar informe de diagnóstico.
+4. **Si adb también falla**: si el registro de eventos muestra además `adb.exe` con `0xC0000409`, es un problema independiente (conexión de dispositivos), no la causa directa de la salida de emulator. Resuelve primero el inicio con los pasos 1–3 y menciona el problema de adb por separado al reportar.
+
+> Esta sección se abre automáticamente: cuando un fallo de inicio o de reparación se clasifica como problema de DLL, la aplicación viene directamente aquí. También puedes entrar cuando quieras desde el botón «Tutorial» de la detección automática o desde el botón `?` de la barra de título.
+
+---
+
+### 6.9 La aplicación no puede usar el micrófono / no se puede llamar ni grabar
+
+**Síntomas**: los mensajes de voz, las llamadas, las grabaciones o el reconocimiento de voz de una app no funcionan y aparece «no hay micrófono / dispositivo de grabación no disponible».
+
+1. **Interruptor de micrófono de Apknative**: Configuración → Rendimiento y recursos → **Entrada de micrófono** debe estar marcado. Viene activado; si se desactiva, la detección automática muestra «La entrada de micrófono está desactivada en la configuración» en Configuración → Diagnóstico y reparación; pulsa «Resolver» para activarla y reiniciar el entorno. **Debes reiniciar el entorno de Android una vez** (el interruptor decide si el emulador expone un dispositivo de grabación a Android).
+2. **Permisos de micrófono de Windows**: `Configuración → Privacidad y seguridad → Micrófono`; confirma que «Permitir que las aplicaciones accedan al micrófono» y «Permitir que las aplicaciones de escritorio accedan al micrófono» están activados. Android corre como app de escritorio; si esto está apagado, el sistema no le entrega el micrófono.
+3. **Confirma que Windows puede grabar**: usa la «Grabadora de voz» del sistema para una prueba; verifica que el micrófono y el dispositivo de entrada (micrófono de audífonos / de cámara / independiente) funcionen y no estén silenciados.
+4. **Elige bien la entrada**: si tienes varios micrófonos, en Configuración de sonido → Entrada de Windows marca el que quieres usar como predeterminado; el emulador usa la entrada predeterminada del sistema.
+5. **Relación entre sonido y micrófono**: solo cuando **ambos** («Sonido de Android» y «Entrada de micrófono») están apagados, el emulador desactiva por completo el subsistema de audio para ahorrar CPU; con uno encendido, el otro funciona.
+
+> Cuando el micrófono está apagado, la app solo «no encuentra un dispositivo de grabación» y no muestra un error claro. La detección automática se encarga de avisarte; también puedes entrar manualmente a esta sección desde el botón `?` de la barra de título.
+
+---
+
+### 6.10 Renderizado con GPU dedicada o integrada (preferencia de gráficos)
+
+**Síntomas**: el equipo tiene una GPU dedicada, pero la imagen de la app se traba y pierde cuadros; o la laptop se calienta y consume mucho, y quieres usar la GPU integrada para ahorrar batería.
+
+La imagen de Android de Apknative usa `-gpu host` para renderizar por hardware y llamar a la GPU real del equipo. La versión actual hace que todas las GPU (NVIDIA / AMD / Intel) prefieran host por defecto, en lugar de degradar AMD/Intel a renderizado por software como hacían versiones anteriores, lo que equivalía a renunciar a la GPU. Si host falla en este equipo, se degrada automáticamente al backend de software y el uso continúa.
+
+**Elegir qué GPU usar**: cuando el equipo tiene GPU dedicada e integrada, Windows a veces asigna el emulador a la integrada. Configuración → Rendimiento y recursos → **Preferencia de GPU** permite indicarlo:
+
+| Opción | Cuándo usarla |
 |---|---|
-| 运行时（adb / emulator / 镜像） | 随包内置，或 `%APPDATA%\apkstart\runtime`（轻量版） |
-| 展开后的系统镜像 | `%APPDATA%\apkstart\system-images` |
-| AVD / 已装应用 / 快照 | `%APPDATA%\apkstart\avd` |
-| 应用图标 | `%APPDATA%\apkstart\icons\<包名>.ico` |
-| 设置与清单 | `%APPDATA%\ApkStart\settings.json` / `apps.json` |
-| 运行日志 / 诊断报告 | `%APPDATA%\ApkStart\logs\` |
-| Windows ↔ 安卓共享目录 | `%USERPROFILE%\ApkStartShared` ↔ `/sdcard/ApkStartShared` |
+| Predeterminado del sistema (recomendado) | Windows elige según energía y carga; es la opción más sencilla para la mayoría |
+| GPU dedicada | Juegos, video, alta tasa de cuadros; consume más energía y calienta más |
+| GPU integrada | Apps ligeras, segundo plano, laptops con batería; algo menos de rendimiento |
 
-> 「重置安卓数据」只清用户数据层，系统镜像和 APK 文件保留；更新应用不会丢运行时、已装应用和快照。
+- Se aplica al proceso del emulador mediante la «Preferencia de rendimiento gráfico» de Windows (UserGpuPreferences); **solo funciona en Windows 10 1803 o posterior**; en sistemas antiguos se ignora sin afectar el inicio.
+- Se aplica en el **siguiente inicio del entorno de Android**; la página de configuración muestra si ya está activo.
+- En controladores AMD antiguos, host puede fallar de vez en cuando: actualiza el controlador de la GPU; si sigue, activa el parche de ejemplo swangle para GPU integrada AMD en Configuración → Diagnóstico y reparación → Controladores · parches de compatibilidad, para fijar el renderizado a un backend más estable.
+
+### 6.11 Idioma de la interfaz
+
+La interfaz de Apknative está disponible en **ocho idiomas: chino simplificado, inglés, ruso, vietnamita, español, portugués, japonés y coreano**, además de «Seguir el sistema».
+
+- **Primera apertura**: en una instalación nueva aparece un selector de idioma con **Español** preseleccionado; se aplica al instante. Si actualizas desde una versión anterior, no aparece y el idioma se mantiene.
+- **Cambiar cuando quieras**: Configuración → General y instalación → **Idioma de la interfaz**; al elegir, toda la interfaz se traduce al momento, sin reiniciar ni interrumpir la app en ejecución.
+- **Seguir el sistema**: elige según el idioma de Windows; si no lo reconoce, usa español.
+- El idioma de la interfaz solo afecta las ventanas, la configuración y los avisos de Apknative; **el idioma del sistema Android** es otra cosa y se ajusta en Configuración → Runtime y entorno → Idioma del sistema. El manual integrado está en español y no cambia con el idioma de la interfaz.
+
+### 6.12 Usar una imagen del sistema descargada por tu cuenta
+
+La imagen predeterminada la prepara Apknative automáticamente. Si ya descargaste una imagen de Android por tu cuenta (por ejemplo, desde el canal oficial o copiada de otro emulador), puedes indicarle a Apknative que la use y evitar la descarga:
+
+1. Prepara una carpeta con **`system.img`** y **`kernel-ranchu`** (o `kernel`). La carpeta `system-images\android-XX\tag\abi\` del Android SDK tiene esta estructura; puedes apuntar directamente a ella.
+2. Configuración → Rendimiento y recursos → **Directorio de imagen del sistema personalizado**: pulsa «Elegir carpeta» y selecciona la carpeta, o escribe la ruta manualmente.
+3. Al guardar, se usa esta imagen primero; se aplica en el siguiente inicio del entorno de Android. La página de configuración indica si la carpeta es válida (si faltan archivos, lo explica en rojo).
+4. Borra el campo para volver a la imagen integrada.
+
+> Nota: la imagen personalizada debe ser compatible con la arquitectura x86_64; cambiar de imagen equivale a cambiar de sistema, así que las apps y los datos guardados pueden ser incompatibles y el primer inicio reconstruye los datos automáticamente (las apps hay que reinstalarlas).
+
+---
+
+## 7. Referencia de línea de comandos
+
+```
+Apknative.exe                          Abre la ventana principal
+Apknative.exe <ruta\al.apk>            Instala un APK
+Apknative.exe --launch <paquete>       Inicia la app directamente (es lo que usan los accesos del escritorio)
+```
+
+---
+
+## 8. Datos y directorios
+
+| Uso | Ubicación |
+|---|---|
+| Entorno (adb / emulator / imágenes) | Incluido en el paquete, o `%APPDATA%\apknative\runtime` (portable ligera) |
+| Imagen del sistema extraída | `%APPDATA%\apknative\system-images` |
+| AVD / apps instaladas / instantáneas | `%APPDATA%\apknative\avd` |
+| Iconos de apps | `%APPDATA%\apknative\icons\<paquete>.ico` |
+| Configuración y lista de apps | `%APPDATA%\apknative\settings.json` / `apps.json` |
+| Registros / informes de diagnóstico | `%APPDATA%\apknative\logs\` |
+| Carpeta compartida Windows ↔ Android | `%USERPROFILE%\ApknativeShared` ↔ `/sdcard/ApknativeShared` |
+
+> «Restablecer datos de Android» solo borra la capa de datos de usuario; la imagen del sistema y los archivos APK se conservan. Actualizar la aplicación no borra el entorno, las apps instaladas ni las instantáneas.
 >
-> 建议 C 盘保留充足空间：镜像展开 + 数据分区 + 快照合计可达数 GB。空间不足会引发Installing/开机失败。
+> Conviene dejar espacio libre en C:: la imagen extraída + la partición de datos + las instantáneas pueden sumar varios GB. Si falta espacio, la instalación o el inicio pueden fallar.
+
+> Compatibilidad con ApkStart: si vienes de la versión anterior y solo existe `%APPDATA%\apkstart`, Apknative reutiliza esa carpeta para no perder apps, configuración ni instantáneas. El AVD y las instantáneas conservan el identificador interno `apkstart.avd`; es solo un nombre de archivo heredado, no el nombre del producto. En la versión de Microsoft Store, la carpeta de datos es `%USERPROFILE%\Apknative` para evitar la redirección de AppData.
 
 ---
 
-## 9. 获取帮助与反馈
+## 9. Ayuda y comentarios
 
-反馈问题时请附上三样东西，能大幅加快定位：
+Cuando reportes un problema, adjunta estas tres cosas: aceleran mucho la localización.
 
-1. **诊断报告**：设置 → 诊断与修复 → 导出诊断报告；
-2. **app.log 最后 20 行**：`%APPDATA%\ApkStart\logs\app.log`；
-3. **你的版本与形态**：如"商店版 0.6.4"或"完整便携版 0.6.4"。
+1. **Informe de diagnóstico**: Configuración → Diagnóstico y reparación → Exportar informe de diagnóstico;
+2. **Las últimas 20 líneas de app.log**: `%APPDATA%\apknative\logs\app.log`;
+3. **Tu versión y formato**: por ejemplo, «Microsoft Store 1.0.0» o «Portable completa 1.0.0».
 
-- GitHub：<https://github.com/RoutineMiku/apkstart>（Issues / Releases）
-- Gitee：<https://gitee.com/daily-miku/apkstart>
+- GitHub: [github.com/Dreftian/Apknative](https://github.com/Dreftian/Apknative) (Issues / Releases)
 
 ---
 
-*本手册对应 v0.6.4，随版本更新。若界面文案与此处略有出入，以软件内实际显示为准。*
+*Este manual corresponde a v1.0.0 y se actualiza con cada versión. Si el texto de la interfaz difiere ligeramente de lo aquí descrito, prevalece lo que muestre la aplicación.*

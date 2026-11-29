@@ -1,6 +1,6 @@
 # Guía de contribución
 
-Agradecemos tus problemas (issues) y solicitudes de extracción (pull requests). El principio fundamental de **Apknative** es: **entorno ultraligero sin dependencias externas y comportamiento predecible**. Lee las siguientes pautas antes de comenzar.
+Las issues y los pull requests son bienvenidos en <https://github.com/Dreftian/Apknative>. El principio del proyecto es **contenedor ligero y comportamiento predecible**, así que lee primero estas convenciones.
 
 ## Entorno de desarrollo
 
@@ -8,13 +8,13 @@ Agradecemos tus problemas (issues) y solicitudes de extracción (pull requests).
 - Node.js ≥ 20
 - `npm install && npm start`
 
-## Comprobación previa al envío
+## Comprobaciones antes de enviar
 
 ```powershell
-npm test          # Pruebas unitarias de Node + pruebas de enlace del motor (sin conexión a Internet ni VM)
+npm test          # Pruebas unitarias en Node puro + pruebas de la cadena del motor (sin red ni máquina virtual)
 ```
 
-Al realizar cambios en la interfaz de usuario, se recomienda ejecutar una captura de pantalla de comprobación rápida:
+Si el cambio afecta la interfaz, conviene ejecutar además la captura de humo para confirmar que no se rompió el diseño:
 
 ```powershell
 electron . --smoke test\shot.png
@@ -22,43 +22,42 @@ electron . --smoke test\shot.png
 
 ## Convenciones de código
 
-- **壳层不引入第三方运行时依赖**。`src/core/` 下的 ZIP / AXML / ARSC / PNG / ICO 解析都是手写的，
-  新增功能时优先考虑「能不能用 Node 内置模块写完」，避免为了小功能拉进一个大包。
-- 渲染层是原生 HTML/CSS/JS，不使用前端框架。
-- 与安卓侧交互一律走 `src/core/adb.js`，不要在各处直接拼 adb 命令。
-- 主进程与渲染进程之间只通过 `preload.js` 暴露的白名单通道通信，保持 `contextIsolation` 开启。
-- 注释与 UI 文案使用中文，标识符使用英文。
-- **界面本地化（i18n）**：源码里的界面文案继续写中文；英文译文集中放在 `src/i18n/en.json`，
-  key 就是中文原文。只翻译**显示层**，不要让译文参与逻辑判断：
-  - 新增/修改界面文案后运行 `npm run i18n:extract` 补齐 key，再填译文；
-  - `npm run i18n:check` 会校验缺失条目、占位符对应关系和词典格式，CI 也会跑；
-  - adb/emulator 命令、日志解析正则、包名、路径、配置键、IPC 通道**不要**放进词典；
-  - 带插值的文案用 `{name}` / `{0}` 占位符，译文里的占位符必须与原文一一对应；
-  - 语言设置默认 `auto`（中文系统中文，其它系统英文），老用户升级保持中文；
-  - 双语 UI 冒烟：`npm run test:ui:en`（需要 Electron 二进制，纯 Node 的 `npm test` 不跑）；
-  - 内置手册目前仍是中文，后续可以单独提交手册翻译。
+- **El contenedor mantiene las dependencias de terceros al mínimo.** Los analizadores de ZIP / AXML / ARSC / PNG / ICO de `src/core/` están escritos a mano. Antes de agregar una función, pregúntate si se puede resolver con los módulos integrados de Node; evita arrastrar un paquete grande por una función pequeña.
+- La capa de renderizado es HTML/CSS/JS nativo, sin frameworks de frontend.
+- Toda interacción con el lado Android pasa por `src/core/adb.js`; no armes comandos adb directamente en otros lugares.
+- El proceso principal y el de renderizado se comunican solo por los canales de la lista blanca que expone `preload.js`; mantén `contextIsolation` activado.
+- Los comentarios y los textos de interfaz del código fuente se escriben en chino; los identificadores, en inglés.
+- **Localización de la interfaz (i18n)**: los textos de interfaz del código fuente siguen en chino; las traducciones se guardan en `src/i18n/<código>.json` (`en`, `ru`, `vi`, `es`, `pt`, `ja`, `ko`), y la clave es el texto original en chino. Solo se traduce la **capa de presentación**; las traducciones nunca participan en decisiones de lógica:
+  - después de agregar o modificar un texto de interfaz, ejecuta `npm run i18n:extract` para completar las claves y luego llena las traducciones;
+  - `npm run i18n:check` valida entradas faltantes, la correspondencia de marcadores y el formato del diccionario; CI también lo ejecuta;
+  - los comandos de adb/emulator, las expresiones regulares de los logs, los nombres de paquete, las rutas, las claves de configuración y los canales IPC **no** van en el diccionario;
+  - los textos con interpolación usan marcadores `{name}` / `{0}`; los marcadores de la traducción deben corresponder uno a uno con el original;
+  - el idioma predeterminado es `es` (español); la opción `auto` sigue el idioma del sistema cuando está disponible y, si no, usa español. Las instalaciones existentes migran a español y pueden cambiarlo en Configuración;
+  - prueba de humo de la interfaz: `npm run test:ui` (chino) y `npm run test:ui:en` (inglés); requieren el binario de Electron, `npm test` en Node puro no las ejecuta;
+  - el manual integrado (`docs/USER-MANUAL.md` → `src/ui/manual.html`) está en español; si agregas o cambias capítulos, actualiza también los anclajes de `src/core/manual.js` y ejecuta `node test/manual-test.js`.
 
-## Convenciones de prueba
+## Convenciones de pruebas
 
-- Cuando no se detecte un archivo APK real, las pruebas omitirán automáticamente el análisis de APK. Para cubrirlas, define la variable de entorno:
+- Si no hay un APK real disponible, las pruebas omiten automáticamente la parte de análisis de APK. Para cubrirla, define la variable de entorno apuntando a cualquier APK:
 
 ```powershell
-$env:APKSTART_TEST_APK="C:\ruta\a\cualquier.apk"; npm test
+$env:APKSTART_TEST_APK="C:\path\to\any.apk"; npm test
 ```
 
-- No realices peticiones a Internet en las pruebas. Aquellas que requieran comportamiento de red deben iniciar un servidor local `http` (ver `test/engine-test.js`).
+- No accedas a la red desde las pruebas. Si una prueba necesita comportamiento de red, levanta un servidor `http` local (ver `test/engine-test.js`).
 
-## Mensajes de confirmación (Commits)
+## Mensajes de commit
 
-Utiliza el estándar Conventional Commits, por ejemplo:
+Usa el estilo Conventional Commits, por ejemplo:
 
 ```
-feat(engine): soporte para importar disco qcow2 desde ruta personalizada
-fix(axml): corregir desplazamiento base en la tabla de atributos
-docs: actualizar instrucciones de habilitación de WHPX
+feat(engine): permitir importar discos qcow2 desde una ruta personalizada
+fix(axml): corregir el desplazamiento de la base de la tabla de atributos
+docs: agregar instrucciones para activar WHPX
 ```
 
-## Aspectos legales y límites
+## Legalidad y alcance
 
-- Este proyecto no distribuye imágenes del sistema Android, binarios de QEMU ni componentes propietarios de Google; todos son descargados según sea necesario por el usuario desde fuentes oficiales.
-- No envíes APKs comerciales, herramientas de craqueo ni material que infrinja derechos de autor de terceros al repositorio.
+- El repositorio no incluye imágenes del sistema Android, binarios de QEMU ni componentes de Google. Los paquetes de distribución los incorporan desde sus fuentes oficiales durante la compilación; el usuario también puede descargarlos en su equipo según los necesite.
+- Las descargas oficiales se publican únicamente en GitHub Releases: <https://github.com/Dreftian/Apknative/releases>.
+- No envíes al repositorio APK comerciales, herramientas de cracking ni contenido que infrinja derechos de autor de terceros.

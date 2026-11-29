@@ -3,7 +3,7 @@
  * 真实 QEMU 集成测试（需要本机有 qemu-system-x86_64.exe）
  *
  * 验证内容：
- *  1. ApkStart 生成的 QEMU 启动参数能被真实 QEMU 接受并稳定运行
+ *  1. Apknative 生成的 QEMU 启动参数能被真实 QEMU 接受并稳定运行
  *  2. qemu-img 创建虚拟磁盘可用
  *  3. QEMU monitor（TCP）握手 + sendkey + 优雅退出
  *
@@ -14,8 +14,8 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 
-process.env.APPDATA = path.join(os.tmpdir(), `apkstart-qemu-test-${Date.now()}`);
-fs.mkdirSync(path.join(process.env.APPDATA, 'apkstart'), { recursive: true });
+process.env.APPDATA = path.join(os.tmpdir(), `apknative-qemu-test-${Date.now()}`);
+fs.mkdirSync(path.join(process.env.APPDATA, 'apknative'), { recursive: true });
 
 const CANDIDATES = [
   'C:\\Program Files\\qemu\\qemu-system-x86_64.exe',
@@ -43,7 +43,7 @@ function assert(c, m) { if (!c) throw new Error(m || '断言失败'); }
   const store = require('../src/core/store');
   const { Runtime } = require('../src/core/engine');
 
-  const work = path.join(process.env.APPDATA, 'apkstart', 'runtime', 'images');
+  const work = path.join(process.env.APPDATA, 'apknative', 'runtime', 'images');
   fs.mkdirSync(work, { recursive: true });
   const disk = path.join(work, 'test.qcow2');
 
@@ -52,7 +52,7 @@ function assert(c, m) { if (!c) throw new Error(m || '断言失败'); }
     assert(fs.existsSync(disk) && fs.statSync(disk).size > 0, '磁盘未创建');
   });
 
-  await test('ApkStart 启动参数被真实 QEMU 接受并稳定运行', async () => {
+  await test('Apknative 启动参数被真实 QEMU 接受并稳定运行', async () => {
     store.saveSettings({
       engine: { memoryMB: 1024, cores: 2 },
       runtime: { diskPath: disk, headless: true },

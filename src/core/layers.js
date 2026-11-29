@@ -76,7 +76,7 @@ function analyze(root, { keepAvd = 'apkstart.avd', aggressive = false, keepSnaps
   const stray = path.join(root, 'x86_64');
   if (exists(stray)) add(stray, dirSize(stray), '解压错位产生的重复镜像目录', 'dir');
 
-  // 4) 非活动 AVD：产品只用 apkstart 一个；测试期遗留的 apkstart-arm / -houdini 等可清
+  // 4) 非活动 AVD：产品只用 apknative 一个；测试期遗留的 apknative-arm / -houdini 等可清
   const avdHome = path.join(root, 'avd');
   if (exists(avdHome)) {
     for (const e of fs.readdirSync(avdHome, { withFileTypes: true })) {

@@ -44,16 +44,16 @@ test('parseManifest 拒绝残缺清单', () => {
 test('parseManifest 接受合法清单', () => {
   const m = inc.parseManifest(JSON.stringify({
     schema: 1, version: '0.6.3', electronVersion: '33.4.11',
-    app: { asset: 'ApkStart-v0.6.3-app.zip', sha256: 'x', files: sampleFiles },
+    app: { asset: 'Apknative-v0.6.3-app.zip', sha256: 'x', files: sampleFiles },
   }));
   assert(m.version === '0.6.3' && m.app.files['resources/app/package.json'], '解析结果不对');
 });
 
 test('辅助资产（清单 / 代码包 / 运行时整包）不能当完整包', () => {
-  assert(inc.isAuxAsset('ApkStart-v0.6.3-manifest.json'));
-  assert(inc.isAuxAsset('ApkStart-v0.6.3-app.zip'));
-  assert(inc.isAuxAsset('ApkStart-runtime-v0.6.3.zip'));
-  assert(!inc.isAuxAsset('ApkStart-v0.6.3-win64-portable.zip'));
+  assert(inc.isAuxAsset('Apknative-v0.6.3-manifest.json'));
+  assert(inc.isAuxAsset('Apknative-v0.6.3-app.zip'));
+  assert(inc.isAuxAsset('Apknative-runtime-v0.6.3.zip'));
+  assert(!inc.isAuxAsset('Apknative-v0.6.3-win64-portable.zip'));
 });
 
 test('Electron 版本不一致 / 安装版 → 退回完整包', () => {
@@ -94,16 +94,16 @@ console.log('\n[增量 · 哈希校验]');
 
   console.log('\n[增量 · check 暴露增量入口]');
   await atest('check() 同时认出清单与代码包，完整包仍在', async () => {
-    const exe = path.join(TMP, 'check', 'ApkStart.exe');
+    const exe = path.join(TMP, 'check', 'Apknative.exe');
     fs.mkdirSync(path.dirname(exe), { recursive: true });
     fs.writeFileSync(exe, 'x');
     const u = new Updater({ currentVersion: '0.6.2', exePath: exe, isPackaged: true, dataDir: path.join(TMP, 'check-data'), electronVersion: '33.4.11' });
     u.sources.latest = async () => ({
       version: '0.6.3', tag: 'v0.6.3', notes: '', htmlUrl: '', publishedAt: '',
       assets: [
-        { name: 'ApkStart-v0.6.3-manifest.json', size: 1, url: 'https://x/m', urls: ['https://x/m'], sizes: {} },
-        { name: 'ApkStart-v0.6.3-app.zip', size: 2, url: 'https://x/a', urls: ['https://x/a'], sizes: {} },
-        { name: 'ApkStart-v0.6.3-win64-portable.zip', size: 3, url: 'https://x/f', urls: ['https://x/f'], sizes: {} },
+        { name: 'Apknative-v0.6.3-manifest.json', size: 1, url: 'https://x/m', urls: ['https://x/m'], sizes: {} },
+        { name: 'Apknative-v0.6.3-app.zip', size: 2, url: 'https://x/a', urls: ['https://x/a'], sizes: {} },
+        { name: 'Apknative-v0.6.3-win64-portable.zip', size: 3, url: 'https://x/f', urls: ['https://x/f'], sizes: {} },
       ],
       sources: [], unreachable: [],
     });
@@ -117,7 +117,7 @@ console.log('\n[增量 · 哈希校验]');
   console.log('\n[增量 · apply 脚本与续做]');
   test('app 模式脚本只替换 resources/app、失败回滚并双路径重启', () => {
     const dataDir = path.join(TMP, 'apply');
-    const exe = path.join(dataDir, 'ApkStart.exe');
+    const exe = path.join(dataDir, 'Apknative.exe');
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(exe, 'old');
     const u = new Updater({ currentVersion: '0.6.2', exePath: exe, isPackaged: true, dataDir });
@@ -134,7 +134,7 @@ console.log('\n[增量 · 哈希校验]');
 
   test('增量应用失败标记强制完整包，脚本写标记且不再续做坏载荷', () => {
     const dataDir = path.join(TMP, 'forcefull');
-    const exe = path.join(dataDir, 'ApkStart.exe');
+    const exe = path.join(dataDir, 'Apknative.exe');
     fs.mkdirSync(path.dirname(exe), { recursive: true });
     fs.writeFileSync(exe, 'x');
     const u = new Updater({ currentVersion: '0.6.2', exePath: exe, isPackaged: true, dataDir });
@@ -143,15 +143,15 @@ console.log('\n[增量 · 哈希校验]');
     fs.writeFileSync(path.join(payload, 'resources', 'app', 'package.json'), '{}');
     u._markPayloadReady(payload, '0.6.3', 'app');
     assert(u.findResumableJob().mode === 'app', '标记前可续做');
-    fs.writeFileSync(path.join(dataDir, 'update', '0.6.3', '.apkstart-force-full'), '');
+    fs.writeFileSync(path.join(dataDir, 'update', '0.6.3', '.apknative-force-full'), '');
     assert(u.findResumableJob() === null, '标记后不能再续做增量');
     const script = u.apply({ mode: 'app', payload, version: '0.6.3' }, { spawn: false });
-    assert(/\.apkstart-force-full/.test(script), 'apply 失败分支要写强制完整包标记');
+    assert(/\.apknative-force-full/.test(script), 'apply 失败分支要写强制完整包标记');
   });
 
   test('增量载荷可被 findResumableJob 找回，完整载荷仍兼容', () => {
     const dataDir = path.join(TMP, 'resume');
-    const exe = path.join(dataDir, 'ApkStart.exe');
+    const exe = path.join(dataDir, 'Apknative.exe');
     fs.mkdirSync(path.dirname(exe), { recursive: true });
     fs.writeFileSync(exe, 'x');
     const u = new Updater({ currentVersion: '0.6.2', exePath: exe, isPackaged: true, dataDir });
@@ -164,7 +164,7 @@ console.log('\n[增量 · 哈希校验]');
 
     const zipPayload = path.join(dataDir, 'update', '0.6.4', 'payload');
     fs.mkdirSync(zipPayload, { recursive: true });
-    fs.writeFileSync(path.join(zipPayload, 'ApkStart.exe'), 'new');
+    fs.writeFileSync(path.join(zipPayload, 'Apknative.exe'), 'new');
     u._markPayloadReady(zipPayload, '0.6.4', 'zip');
     // 0.6.4 排在 0.6.3 前面
     const job2 = u.findResumableJob();
@@ -175,8 +175,8 @@ console.log('\n[增量 · 哈希校验]');
   test('build/incremental.js 生成合法清单与代码包', async () => {
     const fixture = path.join(TMP, 'portable');
     fs.mkdirSync(path.join(fixture, 'resources', 'app', 'src'), { recursive: true });
-    fs.writeFileSync(path.join(fixture, 'ApkStart.exe'), 'shell-bytes-not-in-app-pack');
-    fs.writeFileSync(path.join(fixture, 'resources', 'app', 'package.json'), '{"version":"0.6.3","name":"apkstart"}');
+    fs.writeFileSync(path.join(fixture, 'Apknative.exe'), 'shell-bytes-not-in-app-pack');
+    fs.writeFileSync(path.join(fixture, 'resources', 'app', 'package.json'), '{"version":"0.6.3","name":"apknative"}');
     fs.writeFileSync(path.join(fixture, 'resources', 'app', 'src', 'main.js'), 'console.log("incremental")');
     const out = path.join(TMP, 'assets');
     const { build } = require('../build/incremental');
@@ -185,11 +185,11 @@ console.log('\n[增量 · 哈希校验]');
     const m = inc.parseManifest(fs.readFileSync(r.manifestPath, 'utf8'));
     assert(m.version === '0.6.3' && m.electronVersion, '清单版本 / Electron 版本不对');
     assert(m.app.files['resources/app/src/main.js'], '清单没列出 app 文件');
-    assert(!m.app.files['ApkStart.exe'], '外壳不能进增量清单');
+    assert(!m.app.files['Apknative.exe'], '外壳不能进增量清单');
     const zf = new ZipFile(r.appZip);
     const names = zf.names();
     assert(names.some((n) => /resources\/app\/package\.json/.test(n)), `代码包缺 package.json：${names}`);
-    assert(!names.some((n) => /ApkStart\.exe/.test(n)), '代码包不该含外壳 exe');
+    assert(!names.some((n) => /Apknative\.exe/.test(n)), '代码包不该含外壳 exe');
     zf.close();
   });
 

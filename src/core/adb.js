@@ -1,7 +1,7 @@
 'use strict';
 /**
  * adb 客户端封装
- * 只做 apkstart 需要的那部分：安装 / 启动 / 停止 / 卸载 / 文件同步 / 截图
+ * 只做 apknative 需要的那部分：安装 / 启动 / 停止 / 卸载 / 文件同步 / 截图
  */
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
@@ -57,7 +57,7 @@ function friendlyInstallError(raw) {
   const table = {
     INSTALL_FAILED_NO_MATCHING_ABIS:
       '安装失败：这个应用只提供 ARM 原生库（多数国产应用如此），'
-      + '当前系统镜像没有 ARM 转译层。ApkStart 会自动切换到内置新版翻译层的兼容镜像并重试。',
+      + '当前系统镜像没有 ARM 转译层。Apknative 会自动切换到内置新版翻译层的兼容镜像并重试。',
     INSTALL_FAILED_OLDER_SDK:
       '安装失败：应用要求的 Android 版本高于当前运行时（需更高系统镜像）。',
     INSTALL_PARSE_FAILED_NO_CERTIFICATES:
@@ -75,7 +75,7 @@ function friendlyInstallError(raw) {
     INSTALL_FAILED_UPDATE_INCOMPATIBLE: '安装失败：与已安装版本签名不一致，请先卸载旧版。',
     INSTALL_FAILED_DEPRECATED_SDK_VERSION:
       '安装失败：这是面向很老 Android 版本的应用（targetSdk 过低），Android 14 默认禁止安装。'
-      + 'ApkStart 会自动用官方绕过参数重试。',
+      + 'Apknative 会自动用官方绕过参数重试。',
     INSTALL_FAILED_TEST_ONLY: '安装失败：这是仅供测试的应用包，已自动加上测试包参数重试。',
     INSTALL_FAILED_MISSING_SHARED_LIBRARY: '安装失败：应用依赖的设备特性（如特定厂商库）在当前运行时不存在。',
     INSTALL_FAILED_USER_RESTRICTION: '安装失败：系统限制了安装，请重启运行时后重试。',
@@ -89,7 +89,7 @@ function friendlyInstallError(raw) {
 /**
  * 反模拟 / 安全校验关键词：应用主动检测到模拟器或转译环境后退出。
  * 这类是应用自身的限制（校验传感器、基带、SafetyNet/Play Integrity 等），
- * 不是 ApkStart 的故障，也不要谎称「切换镜像就能解决」——0.6.3 只有一份带
+ * 不是 Apknative 的故障，也不要谎称「切换镜像就能解决」——0.6.3 只有一份带
  * 翻译层的通用镜像，没有第二套可切。必须在文案里如实说清并指向手册 6.3。
  */
 const ANTI_EMULATOR_RE = /anti[-_ ]?emulat|emulator.?detect|检测到.{0,6}(模拟|虚拟|调试)|反模拟|反仿真|反调试|anti[-_ ]?debug|safetynet|play.?integrity|cts.?profile|hook.?detect/i;
@@ -99,7 +99,7 @@ function friendlyLaunchError(raw, pkg) {
   const t = String(raw || '');
   if (ANTI_EMULATOR_RE.test(t)) {
     return `${pkg || '应用'} 检测到模拟器 / 转译环境后主动退出（反模拟、反调试或安全校验），`
-      + '属于应用自身限制，不是故障；ApkStart 无法绕过，详见内置手册 6.3。';
+      + '属于应用自身限制，不是故障；Apknative 无法绕过，详见内置手册 6.3。';
   }
   if (/DoBadTrampoline|libndk_translation|houdini|SIGABRT.*arm/i.test(t)) {
     return `${pkg || '应用'} 启动后崩溃：应用与 ARM 翻译层不兼容`
@@ -162,7 +162,7 @@ const LAUNCHER_CACHE = new Map();
 function stageApk(apkPath) {
   const p = String(apkPath || '');
   if (/^[\x20-\x7e]*$/.test(p) && p.length < 200) return { path: p, staged: false };
-  const dir = path.join(os.tmpdir(), 'apkstart-install');
+  const dir = path.join(os.tmpdir(), 'apknative-install');
   fs.mkdirSync(dir, { recursive: true });
   const name = `${crypto.createHash('sha1').update(p).digest('hex').slice(0, 12)}.apk`;
   const target = path.join(dir, name);
@@ -838,7 +838,7 @@ class AdbClient {
 
   /** 导出应用数据（Windows/调试版可用 run-as；否则走 adb backup 兜底） */
   async exportAppData(pkg, localTarPath) {
-    const remote = `/sdcard/apkstart-tmp-${pkg}.tar`;
+    const remote = `/sdcard/apknative-tmp-${pkg}.tar`;
     const cmd = `run-as ${pkg} tar -cf ${remote} . 2>/dev/null || (cd /data/data/${pkg} && tar -cf ${remote} .)`;
     await this.shell(cmd);
     await this.pull(remote, localTarPath);

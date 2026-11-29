@@ -150,7 +150,7 @@ async function collect(ctx) {
   };
 
   // ---- 声音 ----
-  // 引擎的 audio=false 会让模拟器带 -no-audio 启动，是「只有 ApkStart 没声音」的头号原因；
+  // 引擎的 audio=false 会让模拟器带 -no-audio 启动，是「只有 Apknative 没声音」的头号原因；
   // Windows Audio 服务被停掉则系统其它软件也没声。两者都被 0.6.2 纳入自动检测。
   obs.audio = {
     checked: true,

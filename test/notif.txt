@@ -25,7 +25,7 @@ Current Notification Manager state:
             color=0x00000000
             timeout=unknown
             extras={
-                android.title=String (ApkStart 测试)
+                android.title=String (Apknative 测试)
                 android.reduced.images=Boolean (true)
                 android.template=String (android.app.Notification$BigTextStyle)
                 android.text=String (这是一条测试通知)

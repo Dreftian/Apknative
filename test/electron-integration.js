@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
       target: process.execPath,
       args: '--version',
       iconIcoPath: path.join(OUT, 'icon.ico'),
-      description: 'ApkStart 集成测试',
+      description: 'Apknative 集成测试',
     });
     step('创建 .lnk', fs.existsSync(lnk));
     removeShortcut(lnk);

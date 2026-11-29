@@ -152,7 +152,7 @@ class WinAgent extends EventEmitter {
      *
      * 代理是按「进程可执行文件路径前缀」判断窗口归属的，而 Windows 的
      * `Process.MainModule.FileName` 返回的是解析过 junction / 符号链接的真实路径。
-     * 如果 ApkStart 自己是从一个目录联接（junction）启动的（例如把 dist\ApkStart-win64-portable
+     * 如果 Apknative 自己是从一个目录联接（junction）启动的（例如把 dist\Apknative-win64-portable
      * 链接到 build\_packout\...），传给代理的仍是链接路径，前缀就对不上 →
      * 代理认为「这不是我们的进程」→ 找不到模拟器窗口（日志里的 emu:0）→
      * 原生窗口接管失败 → 退回嵌入模式，用户看到的就是那个带旋转按钮的壳窗口。
@@ -228,8 +228,8 @@ class WinAgent extends EventEmitter {
     }, 4000);
   }
   /**
-   * 把模拟器原生窗口的标题从 "Android Emulator - apkstart:5554" 改成用户看得懂的名字。
-   * 传空串时默认 "ApkStart"。代理会在巡检里持续补设（Qt 偶尔会自己改回去）。
+   * 把模拟器原生窗口的标题从 "Android Emulator - apknative:5554" 改成用户看得懂的名字。
+   * 传空串时默认 "Apknative"。代理会在巡检里持续补设（Qt 偶尔会自己改回去）。
    */
   async setTitle(text = 'Apknative') {
     return this.call({ cmd: 'title', text: String(text || 'Apknative') }, 4000);

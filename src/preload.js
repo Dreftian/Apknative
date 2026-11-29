@@ -18,7 +18,7 @@ ipcRenderer.on('i18n:lang', (_e, next) => {
   }
 });
 
-contextBridge.exposeInMainWorld('apkstart', {
+contextBridge.exposeInMainWorld('apknative', {
   info: () => invoke('app:info'),
   listApps: () => invoke('apps:list'),
   pickApk: () => invoke('apk:pick'),
@@ -200,7 +200,4 @@ contextBridge.exposeInMainWorld('apkstart', {
     ipcRenderer.on(channel, handler);
     return () => ipcRenderer.removeListener(channel, handler);
   },
-};
-
-contextBridge.exposeInMainWorld('apknative', api);
-contextBridge.exposeInMainWorld('apkstart', api);
+});

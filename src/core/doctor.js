@@ -329,7 +329,7 @@ function planVariants(profile) {
     label: '保守冷启动（最小内存 + 清快照）',
     // 这里**绝对不能** wipe：以前写的是 wipe:true，而磁盘写满时每次尝试都会失败，
     // 于是连续重试把用户已装的应用和存档一起「清快照 + 清数据」了 ——
-    // 「磁盘满了，结果打开 ApkStart 应用全没了」就是这么发生的。
+    // 「磁盘满了，结果打开 Apknative 应用全没了」就是这么发生的。
     // 需要重建 userdata 时由 ensureDataPartition 自己判断（它只在镜像损坏时重建），
     // 不靠启动参数里的 -wipe-data。
     wipe: false,
@@ -368,9 +368,9 @@ async function freePortPair(start = 5554) {
 /**
  * adb server 端口：固定不复用探测。
  * 之前是"从 5044 往上找一个空闲端口"，但 adb server 本身是常驻进程，占着这个端口，
- * 于是每启动一次 ApkStart 就会多一个 adb server（实测一次会话跑出 6 个），
+ * 于是每启动一次 Apknative 就会多一个 adb server（实测一次会话跑出 6 个），
  * 而且端口老是变，下次启动想接管上次的模拟器时对不上号。
- * 5044 是 ApkStart 专用端口（用户自己的 adb 在 5037），直接固定用。
+ * 5044 是 Apknative 专用端口（用户自己的 adb 在 5037），直接固定用。
  */
 async function freeAdbPort(start = 5044) {
   return Number(process.env.APKSTART_ADB_PORT) || start;
@@ -487,7 +487,7 @@ const RULES = [
     code: 'NON_ASCII',
     re: /Unicode|non-ASCII|路径.*(无效|找不到)|cannot find the path/i,
     title: '安装路径含中文或特殊字符',
-    hint: '已自动改用 Windows 短路径。若仍失败，请把 ApkStart 移到纯英文目录（如 C:\\ApkStart）。',
+    hint: '已自动改用 Windows 短路径。若仍失败，请把 Apknative 移到纯英文目录（如 C:\\Apknative）。',
   },
   {
     // 上次被强制结束后 AVD 目录会留下 hardware-qemu.ini.lock / multiinstance.lock，
@@ -495,7 +495,7 @@ const RULES = [
     code: 'AVD_LOCK',
     re: /Running multiple emulators with the same AVD|AVD .*is already running|hardware-qemu\.ini\.lock/i,
     title: '上一次运行没有正常退出，残留了锁文件',
-    hint: 'ApkStart 会自动清掉残留锁并重试；若反复出现，请检查是否有别的模拟器正在用同一套运行时。',
+    hint: 'Apknative 会自动清掉残留锁并重试；若反复出现，请检查是否有别的模拟器正在用同一套运行时。',
   },
   {
     code: 'CPU_FEATURE',
@@ -539,7 +539,7 @@ function writeReport({ dataDir, profile, logLines = [], extra = {} }) {
   const file = path.join(dir, `diagnostic-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`);
   const d = diagnose(logLines);
   const body = [
-    'ApkStart 诊断报告',
+    'Apknative 诊断报告',
     `生成时间：${new Date().toLocaleString()}`,
     '',
     '== 本机 ==',
