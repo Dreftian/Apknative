@@ -32,7 +32,7 @@ Primera versión estable de Apknative basada en ApkStart 0.6.4. Reúne todo el t
 - Producto renombrado a **Apknative** en toda la interfaz, los accesos directos y los nombres de los paquetes.
 - Se conservan el identificador MSIX `RoutineMiku.ApkStart` y el AVD `apkstart` para no romper actualizaciones ni datos existentes.
 - **Migración automática** desde ApkStart: la app reutiliza `%APPDATA%\apkstart` si es el único directorio existente, limpia asociaciones y restos del nombre anterior, y acepta los archivos de control con el formato antiguo.
-- **Sin Gitee**: las actualizaciones se consultan únicamente en GitHub Releases de `Dreftian/Apknative`, así que nunca se ofrece una versión de ApkStart como actualización.
+- **Actualizaciones solo desde GitHub**: se consultan únicamente en GitHub Releases de `Dreftian/Apknative`, así que nunca se ofrece una versión de ApkStart como actualización.
 
 ## Descargas
 

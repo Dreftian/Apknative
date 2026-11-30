@@ -2991,6 +2991,12 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       const legacy = require('../src/core/store').getSettings();
       assert(legacy.uiLanguage === 'es', '老用户应保持西班牙语');
       assert(legacy.uiLanguageSelected === true, '老用户不应被语言卡打扰');
+      // Gitee 源已停用：老配置的「只用 Gitee」迁回 auto，旧 token 丢弃
+      fs2.writeFileSync(settingsFile, JSON.stringify({ runtime: { sourcePreference: 'gitee', giteeToken: 'x' } }), 'utf8');
+      delete require.cache[storePath];
+      const migrated = require('../src/core/store').getSettings();
+      assert(migrated.runtime.sourcePreference === 'auto', 'Gitee 源应迁回 auto');
+      assert(migrated.runtime.giteeToken === undefined, '旧的 Gitee token 应被丢弃');
     } finally {
       delete require.cache[storePath];
       if (oldAppData === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldAppData;

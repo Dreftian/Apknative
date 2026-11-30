@@ -20,6 +20,8 @@
   const textApplied = new WeakMap();
   const attrOrigin = new WeakMap();
   const attrApplied = new WeakMap();
+  const valueOrigin = new WeakMap();
+  const valueApplied = new WeakMap();
   const reported = new Set();
 
   function reportMissing(text) {
@@ -123,8 +125,41 @@
     appliedMap.set(name, next);
   }
 
+  /**
+   * 只读展示值（例如设置里的运行时名称）默认不翻译：不碰用户输入框的 value。
+   * 需要翻译的输入框显式标 data-i18n-value，这里按 value 属性处理。
+   */
+  function translateValue(el) {
+    if (!el || el.nodeType !== 1 || !el.hasAttribute('data-i18n-value')) return;
+    if (skipped(el)) return;
+    const value = el.value;
+    if (value == null) return;
+
+    let src = valueOrigin.get(el);
+    if (src === undefined) {
+      src = value;
+      valueOrigin.set(el, src);
+    } else if (valueApplied.has(el) && value !== valueApplied.get(el) && value !== src) {
+      src = value;
+      valueOrigin.set(el, src);
+    }
+
+    const { lead, core, trail } = splitEdge(src);
+    if (!core) return;
+    const out = api.lookup(core);
+    if (out === undefined) {
+      if (value !== src) el.value = src;
+      valueApplied.delete(el);
+      return;
+    }
+    const next = lead + out + trail;
+    if (value !== next) el.value = next;
+    valueApplied.set(el, next);
+  }
+
   function translateElement(el) {
     for (const name of TEXT_ATTRS) translateAttr(el, name);
+    translateValue(el);
   }
 
   function walk(root) {

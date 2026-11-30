@@ -127,6 +127,50 @@ test('LANGUAGES 清单覆盖全部支持语言', () => {
     assert(codes.includes(c), '清单缺 ' + c);
   }
 });
+
+console.log('\n[i18n · 西班牙语动态文案]');
+i18n.setLanguage('es');
+test('运行时状态与更新提示拼接后不残留中文', () => {
+  const cases = [
+    '运行时已就绪 · Android 14 · 独立窗口已启用',
+    '失败：运行时未就绪',
+    '共 1,2 GB · 已是精简状态',
+    '检查失败：网络不可用',
+    '发现新版本 v1.0（GitHub）；GitHub 不可达',
+    '已是最新版本（v1.0.0） · 经由 GitHub',
+    '已联网（未动你的数据）',
+    '192.168.1.10（为修复网络重置过安卓数据，点开应用会自动重装）',
+    'Android 14 · Wi-Fi 已开 · 飞行模式 · 音量 50%',
+    'Apknative 自带运行时（QEMU + Android 14，独立运行）',
+    '，可在「设置 → 软件更新」一键更新',
+  ];
+  for (const c of cases) {
+    const out = i18n.t(c);
+    assert(!/[\u4e00-\u9fff]/.test(out), `残留中文：${c} → ${out}`);
+  }
+});
+test('应用卡片与首次启动文案有西班牙语译文', () => {
+  const cases = [
+    '正在运行', '运行中', '切换到前台', '拖入 APK 文件，或点击选择', '添加应用',
+    '拖入 APK 即可安装', '停止运行时', '已装版本更高，先在右键菜单里卸载再装。',
+    '运行时就绪，点开即用', '运行时会按需自动准备',
+    '运行时组件已随安装包内置，不再下载任何东西',
+    '把系统镜像展开到用户目录（约 1 分钟，只需一次）',
+    '准备硬件加速与中文输入法',
+    '完成后双击 APK 或桌面图标即可秒开应用',
+  ];
+  for (const c of cases) {
+    const out = i18n.t(c);
+    assert(out !== c && !/[\u4e00-\u9fff]/.test(out), `缺少西班牙语译文：${c} → ${out}`);
+  }
+});
+test('只读展示值标记 data-i18n-value 并由渲染层翻译', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'src/ui/index.html'), 'utf8');
+  assert(/id="setEngineLabel"[^>]*data-i18n-value/.test(html), '运行时名称应标记 data-i18n-value');
+  const dom = fs.readFileSync(path.join(ROOT, 'src/ui/i18n-dom.js'), 'utf8');
+  assert(/function translateValue\(/.test(dom) && /translateValue\(el\)/.test(dom), 'i18n-dom 应处理 data-i18n-value');
+});
+
 i18n.setLanguage('en'); // 恢复，避免影响后续词典完整性检查
 
 console.log('\n[i18n · 词典完整性]');

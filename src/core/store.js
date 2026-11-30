@@ -161,15 +161,13 @@ const DEFAULT_SETTINGS = {
     mirrorPrefix: '',
     // 下载并发数：分块下载的连接数。默认 8，弱网/被限速时可调到 16。
     downloadConnections: 8,
-    // 更新/下载的源选择。auto = 同时问 GitHub 与 Gitee、并对每个下载地址实测
-    // 128KB 速度，谁快用谁；也可以强制只走某一边（企业网络只放行一个域名时有用）。
+    // 更新/下载的源选择。auto = 同时问 GitHub 并对每个下载地址实测
+    // 128KB 速度，谁快用谁；github = 强制只走 GitHub（企业网络只放行该域名时有用）。
+    // Gitee 源已停用：OWNER_GITEE 为空，界面也不再提供该选项。
     sourcePreference: 'auto',
     // 自动尝试公共 GitHub 加速镜像（ghfast / gh-proxy）。关掉后只用直连 + 自定义前缀。
     // 这两个是第三方服务，只是转发公开的 release 文件，不涉及账号信息。
     autoMirror: true,
-    // Gitee 的 releases 接口对公开仓库也要求 access_token（无 token 直接 404），
-    // 想用 Gitee 作为更新源就在这里填一个只读 token；留空则只用 GitHub + 镜像。
-    giteeToken: '',
   },
   sharedDir: path.join(os.homedir(), 'ApknativeShared'),
   deviceSharedDir: '/sdcard/ApknativeShared',
@@ -312,6 +310,12 @@ const store = {
     if (existing.uiLanguageSelected === undefined) {
       s.uiLanguageSelected = freshInstall ? false : true;
     }
+    /**
+     * Gitee 源已停用：老配置里选过「只用 Gitee」会得到空源列表，统一迁回 auto；
+     * 旧的只读 token 也不再需要，读设置时丢弃（下次保存会从磁盘移除）。
+     */
+    if (s.runtime.sourcePreference === 'gitee') s.runtime.sourcePreference = 'auto';
+    delete s.runtime.giteeToken;
     /**
      * 0.5.6 起没有第三方底座了：老配置里的 mode=mumu / fydeos / attach，
      * 或者手改出来的任何其它值，一律当 builtin 处理，并把残留的第三方字段删掉。

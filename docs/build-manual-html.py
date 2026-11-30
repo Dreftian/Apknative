@@ -157,7 +157,7 @@ for lvl, anchor, text in toc:
 toc_html = '\n'.join(toc_html)
 
 doc = '''<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="es">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
