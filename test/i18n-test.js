@@ -164,6 +164,10 @@ test('应用卡片与首次启动文案有西班牙语译文', () => {
     assert(out !== c && !/[\u4e00-\u9fff]/.test(out), `缺少西班牙语译文：${c} → ${out}`);
   }
 });
+test('「打开」是动词 Abrir, no el estado Activado', () => {
+  const out = i18n.t('打开');
+  assert(out === 'Abrir', `打开 → ${out}`);
+});
 test('只读展示值标记 data-i18n-value 并由渲染层翻译', () => {
   const html = fs.readFileSync(path.join(ROOT, 'src/ui/index.html'), 'utf8');
   assert(/id="setEngineLabel"[^>]*data-i18n-value/.test(html), '运行时名称应标记 data-i18n-value');

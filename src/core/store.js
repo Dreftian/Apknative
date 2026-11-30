@@ -291,6 +291,14 @@ const store = {
   getSettings() {
     const existing = readJson(SETTINGS_FILE, {});
     const s = deepMerge(DEFAULT_SETTINGS, existing);
+    // 手工改坏的配置（runtime/engine 为 null）会让下面的迁移在 null 上取属性；
+    // 用默认结构补回来，避免整个设置读取直接抛异常。
+    if (!s.runtime || typeof s.runtime !== 'object' || Array.isArray(s.runtime)) {
+      s.runtime = { ...DEFAULT_SETTINGS.runtime };
+    }
+    if (!s.engine || typeof s.engine !== 'object' || Array.isArray(s.engine)) {
+      s.engine = { ...DEFAULT_SETTINGS.engine };
+    }
     /**
      * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户（v1.0.0 的界面本来
      * 就是全西语），一律迁到 es；全新安装同样默认 es。非法值也回落到 es，

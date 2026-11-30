@@ -2997,6 +2997,12 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       const migrated = require('../src/core/store').getSettings();
       assert(migrated.runtime.sourcePreference === 'auto', 'Gitee 源应迁回 auto');
       assert(migrated.runtime.giteeToken === undefined, '旧的 Gitee token 应被丢弃');
+      // 手改配置成 null 时不能把整个设置读取弄崩：补回默认结构
+      fs2.writeFileSync(settingsFile, JSON.stringify({ runtime: null, engine: null }), 'utf8');
+      delete require.cache[storePath];
+      const repaired = require('../src/core/store').getSettings();
+      assert(repaired.runtime && typeof repaired.runtime === 'object', 'runtime=null 应补回默认结构');
+      assert(repaired.engine && typeof repaired.engine === 'object', 'engine=null 应补回默认结构');
     } finally {
       delete require.cache[storePath];
       if (oldAppData === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldAppData;
