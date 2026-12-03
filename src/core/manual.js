@@ -107,6 +107,11 @@ function topicForError(text) {
   if (SOUND_RE.test(s)) return TOPICS.sound;
   if (DLL_RE.test(s)) return TOPICS.dll;
   if (/INSTALL_|PARSE_FAILED|安装失败|签名|安装包|error de instalación|firma|paquete/i.test(s)) return TOPICS.install;
+  // 启动失败的报错会把「已尝试」的参数列表一起带出来，里面常有「硬件加速」四个字。
+  // 那是启动计划，不是故障原因；先在文字里认出「启动失败」，避免把纯超时误导到 6.1。
+  if (/多次尝试仍未能启动|开机超时|no se pudo iniciar el runtime|failed to (start|boot) the runtime|boot (timed out|timeout)/i.test(s)) {
+    return TOPICS.startup;
+  }
   if (/attach failed|emu:0|device not found|旋转窗口|ventana de rotación|no se encontró el dispositivo/i.test(s)) return TOPICS.startup;
   return topicByText(s) === 'overview' ? TOPICS.install : TOPICS[topicByText(s)];
 }

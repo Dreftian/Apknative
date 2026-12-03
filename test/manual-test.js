@@ -102,6 +102,14 @@ test('un fallo de inicio normal se dirige a 6.5', () => {
   assert(t.id === 'startup', `debería ir a startup, va a ${t.id}`);
 });
 
+test('el tiempo de espera de arranque no se confunde con la falta de aceleración', () => {
+  const msg = '运行时多次尝试仍未能启动（运行时未能完成开机）。\n'
+    + '已自动按多种参数组合重试。\n\n已尝试：swangle / 硬件加速 → UNKNOWN；'
+    + '关闭加速的软件模拟（慢，但兼容性最好） → UNKNOWN';
+  const t = manual.topicForError(msg);
+  assert(t.id === 'startup', `la lista de intentos no debe desviar a 6.1, va a ${t.id}`);
+});
+
 console.log('\n[Manual integrado · error de instalación → capítulo]');
 test('NO_MATCHING_ABIS se dirige al capítulo ARM', () => {
   assert(manual.topicForError('INSTALL_FAILED_NO_MATCHING_ABIS').id === 'arm', 'debería ir al capítulo ARM');
