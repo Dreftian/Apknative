@@ -250,6 +250,28 @@ function fsBytes(file) {
   }
 }
 
+/**
+ * 读超级块状态位（s_state）：bit1 = EXT4_ERROR_FS。
+ * 带这个位时 emulator 自带的 resize2fs 会拒绝工作
+ * （"Please run 'e2fsck -f ...' first."），必须先跑一次 e2fsck。
+ */
+function fsState(file) {
+  let fd;
+  try {
+    fd = require('fs').openSync(file, 'r');
+    const b = Buffer.alloc(2);
+    const n = require('fs').readSync(fd, b, 0, 2, 1024 + 0x3A);
+    if (n < 2) return 0;
+    return b.readUInt16LE(0);
+  } catch (_) {
+    return 0;
+  } finally {
+    if (fd !== undefined) {
+      try { require('fs').closeSync(fd); } catch (_) { /* ignore */ }
+    }
+  }
+}
+
 module.exports = {
-  buildEmptyExt4, hasExt4Superblock, setEncryptFlag, clearEncryptFlag, fsBytes, BLOCK,
+  buildEmptyExt4, hasExt4Superblock, setEncryptFlag, clearEncryptFlag, fsBytes, fsState, BLOCK,
 };

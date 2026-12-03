@@ -562,34 +562,61 @@ class EmulatorEngine {
       try {
         userdata.clearEncryptFlag(img);
         if (size < wantBytes) this._qemuImg('resize', img, wantBytes);
-        this._resize2fs(img);
+        this._resizeForData(img);
         userdata.setEncryptFlag(img);
         const grown = userdata.fsBytes(img);
+        this._assertDataGrown(img, wantBytes, grown);
         this.log(`userdata 扩容：文件 ${size} → ${wantBytes}，文件系统 ${fsBytes} → ${grown}`);
         return { ok: true, created: false, grown: true, size: wantBytes, fsBytes: grown };
       } catch (e) {
-        this.log(`扩容 userdata 失败（继续用现有分区）：${e.message}`);
-        // 老分区仍然可用，但必须如实告诉调用方「这次没扩成」，不能让设置页显示成功
+        this.log(`扩容 userdata 失败：${e.message}`);
+        // 64MB 的 /data 连 Android 14 的 APEX 都放不下，开机必然失败。修不好时
+        // 重建空分区：这么小的分区里本来也不可能留下可用的应用或存档。
+        // 超过 1GB 的旧分区仍可能正常开机，保留它，让调用方如实报告「没扩成」。
+        if (fsBytes < 1024 * 1024 * 1024) {
+          this.log('现有 /data 小于 1GB 且无法修复，改为重建空镜像…');
+          return this._rebuildUserdata(img, wantBytes);
+        }
         return { ok: false, created: false, size, fsBytes, error: e.message };
       }
     }
 
-    // 首次 / 旧版留下的全零占位 / 镜像损坏：全新造一个
+    return this._rebuildUserdata(img, wantBytes);
+  }
+
+  /** 全新造一个空 userdata（首次启动 / 全零占位 / 镜像损坏 / 小到无法开机） */
+  _rebuildUserdata(img, wantBytes) {
     try {
       fs.rmSync(img, { force: true });
+      // 旧 quickboot 的差量盘还在的话，guest 仍会挂载它（还是旧的 64MB），必须一起删
       fs.rmSync(`${img}.qcow2`, { force: true });
       // 先不带 encrypt 位（老 e2fsck/resize2fs 才肯干活）
       fs.writeFileSync(img, userdata.buildEmptyExt4({ sizeMB: 64, encrypt: false }));
       this._qemuImg('resize', img, wantBytes);
-      this._resize2fs(img);
+      this._resizeForData(img);
       userdata.setEncryptFlag(img);
+      const grown = userdata.fsBytes(img);
+      this._assertDataGrown(img, wantBytes, grown);
       this.log(`已重建 userdata：${(wantBytes / 1024 / 1024 / 1024).toFixed(1)}GB ext4（4K block，支持 FBE）`);
-      return { ok: true, created: true, size: wantBytes };
+      return { ok: true, created: true, size: wantBytes, fsBytes: grown };
     } catch (e) {
       // 尽力而为：哪怕扩容失败，也要把 encrypt 位补回去，让 FBE 能初始化（分区会偏小）
       try { userdata.setEncryptFlag(img); } catch (_) { /* ignore */ }
       this.log(`重建 userdata 失败：${e.message}`);
       return { ok: false, created: true, error: e.message };
+    }
+  }
+
+  /** resize2fs 返回 0 不等于文件系统真的长大了：核一次超级块，别把 64MB 报成成功 */
+  _assertDataGrown(img, wantBytes, grown) {
+    let fileBytes = 0;
+    try { fileBytes = fs.statSync(img).size; } catch (_) { /* ignore */ }
+    const target = Math.min(wantBytes, fileBytes || wantBytes);
+    if (grown < target * 0.95) {
+      throw new Error(
+        `resize2fs 未生效：文件系统只有 ${(grown / 1048576).toFixed(0)} MB，`
+        + `目标 ${(target / 1048576).toFixed(0)} MB`,
+      );
     }
   }
 
@@ -613,6 +640,44 @@ class EmulatorEngine {
       cwd: bin, windowsHide: true, encoding: 'utf8', timeout: 180000,
     });
     if (r.status !== 0) throw new Error(`resize2fs 失败: ${(r.stderr || '').trim() || r.status}`);
+  }
+
+  /**
+   * 扩容 /data：resize2fs 在超级块带错误位（异常退出、强制关机）时会直接拒绝，
+   * 只回一句 "Please run 'e2fsck -f ...' first."。以前这里把失败当成「老分区还能用」
+   * 继续开机，结果文件 16GB、文件系统只有 64MB —— Android 14 永远起不来。
+   * 先让 e2fsck 修好超级块，再重试一次；仍然失败才交给上层报错。
+   */
+  _resizeForData(img) {
+    try {
+      this._resize2fs(img);
+    } catch (e) {
+      const state = userdata.fsState(img);
+      this.log(`resize2fs 失败（s_state=${state}），先用 e2fsck 修复再重试：${e.message}`);
+      this._e2fsck(img);
+      this._resize2fs(img);
+    }
+  }
+
+  /** emulator 自带 e2fsck.exe（cygwin 版，同样必须在 bin64 下跑） */
+  _e2fsck(img) {
+    const bin = path.join(path.dirname(this.locate().emulatorExe), 'bin64');
+    const exe = path.join(bin, 'e2fsck.exe');
+    if (!fs.existsSync(exe)) throw new Error('缺少 e2fsck.exe');
+    // 大分区的 fsck 可能跑十几分钟；超时按镜像大小放宽，别把可修复的镜像杀在半路
+    let sizeMB = 0;
+    try { sizeMB = fs.statSync(img).size / 1048576; } catch (_) { /* ignore */ }
+    const timeout = Math.max(180000, Math.min(1800000, Math.round(sizeMB * 1000 / 60)));
+    const r = spawnSync(exe, ['-fy', img], {
+      cwd: bin, windowsHide: true, encoding: 'utf8', timeout,
+    });
+    // 0 = 无错，1/2 = 已修复（2 还建议重启）；4 及以上才是没修好
+    if (r.status == null || r.status >= 4) {
+      const why = r.error ? r.error.message
+        : ((r.stderr || '').trim() || `exit ${r.status}`);
+      throw new Error(`e2fsck 失败: ${why}`);
+    }
+    this.log(`e2fsck 完成（exit ${r.status}），userdata 已恢复可用`);
   }
 
   /** emulator 依赖这些环境变量定位 SDK / AVD；中文路径一律转 8.3 短路径 */

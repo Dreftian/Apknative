@@ -699,6 +699,45 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert((img.readUInt32LE(sb + 0x60) & 0x10000) === 0, 'encrypt:false 时要能摘掉该位');
   });
 
+  await test('userdata 超级块状态可读：异常退出后的错误位必须能被识别', () => {
+    const { buildEmptyExt4, fsState } = require('../src/core/userdata');
+    const imgPath = path.join(TMP, 'state.img');
+    const img = buildEmptyExt4({ sizeMB: 64, encrypt: false });
+    fs.writeFileSync(imgPath, img);
+    assert(fsState(imgPath) === 1, `新镜像 s_state 应为 1，实际 ${fsState(imgPath)}`);
+    img.writeUInt16LE(3, 1024 + 0x3A); // EXT4_VALID_FS | EXT4_ERROR_FS
+    fs.writeFileSync(imgPath, img);
+    assert(fsState(imgPath) === 3, `应读出错误位 3，实际 ${fsState(imgPath)}`);
+    fs.rmSync(imgPath, { force: true });
+  });
+
+  await test('resize2fs 被错误位拦住时，先 e2fsck 修复再重试（否则 /data 停在 64MB）', () => {
+    const { EmulatorEngine } = require('../src/core/emulator');
+    const { buildEmptyExt4 } = require('../src/core/userdata');
+    const emu = new EmulatorEngine(path.join(__dirname, '..'));
+    emu.log = () => {};
+    const imgPath = path.join(TMP, 'repair.img');
+    fs.writeFileSync(imgPath, buildEmptyExt4({ sizeMB: 64, encrypt: false }));
+    const calls = [];
+    let resizes = 0;
+    emu._resize2fs = () => {
+      resizes += 1;
+      calls.push(`resize${resizes}`);
+      if (resizes === 1) throw new Error("Please run 'e2fsck -f' first.");
+    };
+    emu._e2fsck = () => calls.push('fsck');
+    emu._resizeForData(imgPath);
+    assert(calls.join(',') === 'resize1,fsck,resize2',
+      `应先失败、fsck、再重试，实际顺序：${calls.join(',')}`);
+    // 第一次就成功时不能白跑 fsck（大分区会拖慢每次开机）
+    calls.length = 0;
+    emu._resize2fs = () => calls.push('resize-ok');
+    emu._e2fsck = () => calls.push('fsck-unexpected');
+    emu._resizeForData(imgPath);
+    assert(calls.join(',') === 'resize-ok', `成功路径不应跑 fsck，实际：${calls.join(',')}`);
+    fs.rmSync(imgPath, { force: true });
+  });
+
   console.log('\n[显示 / 快捷方式 / 零操作]');
   await test('窗口模式必须真的开窗口（否则应用进程活着但屏幕上看不见）', () => {
     const { EmulatorEngine } = require('../src/core/emulator');
