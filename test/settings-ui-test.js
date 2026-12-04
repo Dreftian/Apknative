@@ -13,6 +13,7 @@
 const { app, ipcMain, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { getCatalog } = require('../src/core/i18n');
 
 const LANG = (process.env.APKSTART_LANG === 'en' || process.argv.includes('--en')) ? 'en' : 'zh';
 // 英文冒烟时默认打开漏翻收集；preload 在渲染进程启动时读这个变量
@@ -53,6 +54,8 @@ const DEBUG_ISSUES = [
 ];
 
 const OVERRIDES = {
+  'gpu:status': () => ({ supported: true, mode: 'auto', applied: 'auto' }),
+  'i18n:get': () => ({ locale: LANG === 'en' ? 'en' : 'zh-CN', preference: LANG, messages: getCatalog(LANG) }),
   'settings:get': () => SETTINGS,
   'settings:set': () => SETTINGS,
   'app:info': () => ({ version: '0.6.0', isDev: true, dataDir: 'C:\\data', runtimeDir: 'C:\\data\\runtime' }),
@@ -78,6 +81,9 @@ const OVERRIDES = {
   'display:state': () => ({ mode: 'window' }),
   'keymap:getPresets': () => ({ presets: [] }),
   'keymap:isEnabled': () => ({ enabled: true }),
+  'magisk:info': () => ({ enabled: false, configured: false, ok: false, path: '', kind: '', note: '' }),
+  'magisk:detect': () => ({ ok: true, rooted: false, magisk: false, version: '', debuggable: false }),
+  'settings:dataDirInfo': () => ({ dataDir: 'C:\\data', defaultDir: 'C:\\data', pointer: '', pointerFile: '', custom: false }),
 };
 
 // 其余通道统一返回空对象：app.js 里所有调用都有 .catch / 空值兜底
@@ -102,6 +108,9 @@ const CHANNELS = [
   'provision:enableAccel', 'provision:enableVirtualization', 'provision:openWindowsFeatures',
   'provision:downloadIso', 'provision:createDisk', 'provision:importIso', 'provision:importDisk',
   'provision:pickSysImgDir',
+  // 0.6.5：Magisk + 数据目录迁移（info/detect/dataDirInfo 在 OVERRIDES 里带返回值）
+  'magisk:pickRamdisk',
+  'settings:migrateDataDir', 'settings:pickDataDir',
 ];
 
 let passed = 0;
@@ -211,6 +220,27 @@ app.whenReady().then(async () => {
   step('切到「实验室」只显示该分类', lab.visible.length > 0 && lab.visible.every((c) => c === 'lab'), `可见：${lab.visible.join(',')}`);
   step('实验室有多开开关与后台保留数', lab.hasSwitch && lab.hasKeep, `switch=${lab.hasSwitch} keep=${lab.hasKeep}`);
   step('实验室有实验性提示', (LANG === 'en' ? /experimental/i : /实验/).test(lab.notice), lab.notice.slice(0, 30));
+  const magiskUI = await evalJs(`(() => ({
+    toggle: !!document.getElementById('setMagiskEnabled'),
+    ramdisk: !!document.getElementById('setMagiskRamdisk'),
+    pick: !!document.getElementById('btnPickMagiskRamdisk'),
+    detect: !!document.getElementById('btnDetectMagisk'),
+  }))()`);
+  step('实验室有 Magisk 开关 + ramdisk 选择 + 状态检测', magiskUI.toggle && magiskUI.ramdisk && magiskUI.pick && magiskUI.detect,
+    `toggle=${magiskUI.toggle} ramdisk=${magiskUI.ramdisk} detect=${magiskUI.detect}`);
+  const diskOpts = await evalJs(`(() => { const s = document.getElementById('setDataGB'); return s ? Array.from(s.options).map(o => o.value) : []; })()`);
+  step('数据分区下拉含 1TB 上限（1024）', diskOpts.includes('1024') && diskOpts.includes('256'), diskOpts.join(','));
+
+  // 点「文件与目录」，看数据目录迁移控件
+  await evalJs(`document.querySelector('#setNav .set-nav-item[data-cat="files"]').click()`);
+  await new Promise((r) => setTimeout(r, 250));
+  const dirUI = await evalJs(`(() => ({
+    input: !!document.getElementById('setDataDir'),
+    pick: !!document.getElementById('btnPickDataDir'),
+    migrate: !!document.getElementById('btnMigrateDataDir'),
+  }))()`);
+  step('文件页有数据总目录选择 + 一键迁移', dirUI.input && dirUI.pick && dirUI.migrate,
+    `input=${dirUI.input} pick=${dirUI.pick} migrate=${dirUI.migrate}`);
 
   // 点「诊断与修复」，看自动检测面板
   await evalJs(`document.querySelector('#setNav .set-nav-item[data-cat="diag"]').click()`);
@@ -225,7 +255,7 @@ app.whenReady().then(async () => {
   step('「诊断与修复」下能看到本机体检、驱动与自动检测', diag.visible.includes('diag') && diag.visible.length === 3, `可见：${diag.visible.join(',')}`);
   step('自动检测结果按分类分组渲染', diag.groups >= 3 && diag.items === 3, `${diag.groups} 组 / ${diag.items} 项`);
   step('每条问题都有「处理」按钮', diag.fixBtns === 3, `${diag.fixBtns} 个按钮`);
-  step('状态行显示上次检测时间', LANG === 'en' ? /Last checked/.test(diag.text) : /上次检测/.test(diag.text), diag.text);
+  step('状态行显示上次检测时间', LANG === 'en' ? /Last check(?:ed)?/i.test(diag.text) : /上次检测/.test(diag.text), diag.text);
 
   // 滚到自动检测面板再截图（等合成器跟上，避免拍到上一帧）
   await evalJs(`document.getElementById('autodebugGroup').scrollIntoView({ block: 'start' })`);

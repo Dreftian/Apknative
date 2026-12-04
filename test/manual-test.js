@@ -1,14 +1,14 @@
 'use strict';
 /**
- * Pruebas del mapa del manual integrado (0.6.4)
+ * 内置手册映射测试（0.6.4）
  *
- * Se protegen dos cosas:
- *  1) cada anclaje de capítulo existe realmente en src/ui/manual.html, que se distribuye con la app;
- *  2) las tres vías de entrada (detección automática, error de instalación y clic del usuario)
- *     acaban en el mismo capítulo correcto.
+ * 重点守两件事：
+ *  1) 每个章节锚点都必须真的存在于随包分发的 src/ui/manual.html；
+ *  2) 自动检测 / 安装报错 / 用户手点三路入口都落到同一个正确章节。
  */
 const fs = require('fs');
 const path = require('path');
+const zhMessages = require('../src/locales/zh-CN.json');
 
 let passed = 0;
 let failed = 0;
@@ -25,161 +25,236 @@ function test(name, fn) {
 }
 
 function assert(cond, msg) {
-  if (!cond) throw new Error(msg || 'falló la comprobación');
+  if (!cond) throw new Error(msg || '断言失败');
 }
 
 const ROOT = path.join(__dirname, '..');
 const manual = require(path.join(ROOT, 'src/core/manual'));
-const html = fs.readFileSync(path.join(ROOT, 'src/ui/manual.html'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'src/ui/manual.zh-CN.html'), 'utf8');
+const htmlEs = fs.readFileSync(path.join(ROOT, 'src/ui/manual.html'), 'utf8');
 
-console.log('\n[Manual integrado · anclajes]');
-test('el anclaje de cada tema existe en el HTML distribuido', () => {
+console.log('\n[内置手册 · 锚点]');
+test('每个主题都有对应语言的锚点', () => {
   for (const topic of Object.values(manual.TOPICS)) {
-    assert(html.includes(`id="${topic.anchor}"`), `el anclaje ${topic.anchor} del tema ${topic.id} no existe en el manual`);
+    assert(htmlEs.includes(`id="${topic.anchor}"`), `${topic.id} 的西班牙语锚点 ${topic.anchor} 在手册里不存在`);
+    assert(html.includes(`id="${manual.ZH_ANCHORS[topic.id]}"`), `${topic.id} 的中文锚点 ${manual.ZH_ANCHORS[topic.id]} 在手册里不存在`);
   }
 });
 
-test('el manual indica la versión 1.0.0 y tiene el capítulo de sonido', () => {
-  assert(html.includes('v1.0.0'), 'el manual debe indicar v1.0.0');
-  assert(html.includes('sin sonido'), 'el manual debe tener el capítulo de solución de problemas de sonido');
-  assert(html.includes('Manual integrado y tutoriales automáticos'), 'el manual debe explicar los tutoriales automáticos');
+test('中文手册包含 0.6.6 版本号与声音章节', () => {
+  assert(html.includes('v0.6.6'), '中文手册应标注 v0.6.6');
+  assert(html.includes('应用没有声音'), '中文手册应有声音排障章节');
+  assert(html.includes('内置使用手册与自动教程'), '中文手册应说明自动教程');
 });
 
-test('el manual tiene el capítulo 6.8 de DLL de la versión de Store y corrige el diagnóstico simplista', () => {
-  assert(html.includes('La versión de Microsoft Store no inicia'), 'el manual debe tener el capítulo 6.8');
-  assert(/no significa.*VC\+\+|no significa.*antivirus/.test(html.replace(/<[^>]+>/g, '')),
-    '6.8 debe aclarar que 0xC0000135 no implica necesariamente falta de VC++');
+test('西班牙语手册包含 1.0.1、Magisk 与数据迁移章节', () => {
+  assert(htmlEs.includes('v1.0.1'), '西班牙语手册应标注 v1.0.1');
+  assert(htmlEs.includes('Magisk'), '西班牙语手册应有 Magisk 章节');
+  assert(/migraci[oó]n del directorio de datos|migrar el directorio de datos/i.test(htmlEs), '西班牙语手册应有数据目录迁移章节');
 });
 
-console.log('\n[Manual integrado · problema detectado → capítulo]');
-test('el problema de aceleración por hardware se dirige a 6.1', () => {
-  const t = manual.topicForIssue({ code: 'accel.softwareEmulation', title: 'No hay aceleración por hardware' });
-  assert(t.id === 'accel', `debería ir a accel, va a ${t.id}`);
+test('手册有 6.8 商店版 DLL 加载失败章节，且纠正一刀切误判', () => {
+  assert(html.includes('商店版启动失败'), '手册应有 6.8 章节');
+  assert(/不等于.*VC\+\+|不等于.*运行库|不等于.*杀毒/.test(html.replace(/<[^>]+>/g, '')),
+    '6.8 应明确 0xC0000135 不等于一定缺 VC++');
 });
 
-test('adb no autorizado se dirige a 6.4', () => {
-  const t = manual.topicForIssue({ code: 'device.unauthorized', title: 'Dispositivo Android sin autorización de depuración' });
-  assert(t.id === 'adb', `debería ir a adb, va a ${t.id}`);
+console.log('\n[内置手册 · 自动检测问题 → 章节]');
+test('硬件加速问题定位到 6.1', () => {
+  const t = manual.topicForIssue({ code: 'accel.softwareEmulation', title: '当前没有硬件加速' });
+  assert(t.id === 'accel', `应定位到 accel，实际 ${t.id}`);
 });
 
-test('el interruptor de sonido y el servicio detenido se dirigen a 6.7', () => {
-  assert(manual.topicForIssue({ code: 'audio.disabled' }).id === 'sound', 'el interruptor de sonido debería ir a 6.7');
-  assert(manual.topicForIssue({ code: 'audio.windowsServiceStopped' }).id === 'sound', 'el servicio de audio debería ir a 6.7');
+test('adb 未授权定位到 6.4', () => {
+  const t = manual.topicForIssue({ code: 'device.unauthorized', title: '安卓设备未授权调试' });
+  assert(t.id === 'adb', `应定位到 adb，实际 ${t.id}`);
 });
 
-test('el micrófono se dirige a 6.9 y no se confunde con el sonido', () => {
-  assert(manual.topicForIssue({ code: 'audio.microphoneDisabled' }).id === 'mic', 'el micrófono debería ir a 6.9');
+test('声音开关与服务停止都定位到 6.7', () => {
+  assert(manual.topicForIssue({ code: 'audio.disabled' }).id === 'sound', '声音开关应到 6.7');
+  assert(manual.topicForIssue({ code: 'audio.windowsServiceStopped' }).id === 'sound', '音频服务应到 6.7');
+});
+
+test('麦克风定位到 6.9，声音/麦克风不会串到同一节', () => {
+  assert(manual.topicForIssue({ code: 'audio.microphoneDisabled' }).id === 'mic', '麦克风应到 6.9');
   const micTopic = manual.resolve({ issue: 'audio.microphoneDisabled' });
-  assert(micTopic.anchor.includes('6-9'), `el anclaje debería apuntar a 6.9, apunta a ${micTopic.anchor}`);
+  assert(micTopic.anchor.includes('6-9'), `锚点应指向 6.9，实际 ${micTopic.anchor}`);
 });
 
-test('los problemas de diagnóstico DLL / VC++ se dirigen a 6.8', () => {
-  assert(manual.topicForIssue({ code: 'DLL', title: 'Error al cargar una DLL de la que depende el entorno' }).id === 'dll', 'la categoría DLL debería ir a 6.8');
-  assert(manual.topicForIssue({ code: 'vcRedist', title: 'Falta la biblioteca VC++' }).id === 'dll', 'la comprobación de VC++ debería ir a 6.8');
-  const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: 'Fallo de inicio', detail: '0xC0000135 emulator exit' });
-  assert(t.id === 'dll', `un fallo de inicio con 0xC0000135 debería ir a 6.8, va a ${t.id}`);
+test('DLL / VC++ 诊断问题定位到 6.8', () => {
+  assert(manual.topicForIssue({ code: 'DLL', title: '运行时依赖 DLL 加载失败' }).id === 'dll', 'DLL 分类应到 6.8');
+  assert(manual.topicForIssue({ code: 'vcRedist', title: '缺少 VC++ 运行库' }).id === 'dll', 'VC++ 实测项应到 6.8');
+  const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: '启动失败', detail: '0xC0000135 emulator exit' });
+  assert(t.id === 'dll', `带 0xC0000135 的启动失败应到 6.8，实际 ${t.id}`);
 });
 
-test('un fallo de inicio con registro ARM se dirige primero a 6.3', () => {
+test('启动失败带 ARM 日志时优先定位到 6.3', () => {
   const t = manual.topicForIssue({
     code: 'runtime.bootFailed',
-    title: 'El entorno de Android falló al iniciar la última vez',
+    title: '安卓运行时上次启动失败',
     detail: 'DoBadTrampoline libndk_translation',
   });
-  assert(t.id === 'arm', `debería ir a arm, va a ${t.id}`);
+  assert(t.id === 'arm', `应定位到 arm，实际 ${t.id}`);
 });
 
-test('una salida por antiemulación / comprobación de seguridad también se dirige a 6.3', () => {
+test('反模拟 / 安全校验导致的启动退出也定位到 6.3', () => {
   for (const detail of ['emulator detected', 'SafetyNet attest failed', '反调试 hook detected']) {
-    const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: 'La app se cierra al iniciar', detail });
-    assert(t.id === 'arm', `${detail} debería ir a arm, va a ${t.id}`);
+    const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: '应用启动退出', detail });
+    assert(t.id === 'arm', `${detail} 应定位到 arm，实际 ${t.id}`);
   }
-  assert(manual.topicForError('play integrity failed 主动退出').id === 'arm', 'el error original también debería ir a arm');
+  assert(manual.topicForError('play integrity failed 主动退出').id === 'arm', '原始报错也应到 arm');
 });
 
-test('un fallo de inicio normal se dirige a 6.5', () => {
-  const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: 'Fallo de inicio', detail: 'cannot lock AVD' });
-  assert(t.id === 'startup', `debería ir a startup, va a ${t.id}`);
+test('普通启动失败定位到 6.5', () => {
+  const t = manual.topicForIssue({ code: 'runtime.bootFailed', title: '启动失败', detail: 'cannot lock AVD' });
+  assert(t.id === 'startup', `应定位到 startup，实际 ${t.id}`);
 });
 
-test('el tiempo de espera de arranque no se confunde con la falta de aceleración', () => {
+test('等启动超时不会被误判成缺少硬件加速', () => {
   const msg = '运行时多次尝试仍未能启动（运行时未能完成开机）。\n'
     + '已自动按多种参数组合重试。\n\n已尝试：swangle / 硬件加速 → UNKNOWN；'
     + '关闭加速的软件模拟（慢，但兼容性最好） → UNKNOWN';
   const t = manual.topicForError(msg);
-  assert(t.id === 'startup', `la lista de intentos no debe desviar a 6.1, va a ${t.id}`);
+  assert(t.id === 'startup', `“已尝试”里的硬件加速不应把用户带到 6.1，实际 ${t.id}`);
 });
 
-console.log('\n[Manual integrado · error de instalación → capítulo]');
-test('NO_MATCHING_ABIS se dirige al capítulo ARM', () => {
-  assert(manual.topicForError('INSTALL_FAILED_NO_MATCHING_ABIS').id === 'arm', 'debería ir al capítulo ARM');
+console.log('\n[内置手册 · 安装报错 → 章节]');
+test('NO_MATCHING_ABIS 定位到 ARM 章节', () => {
+  assert(manual.topicForError('INSTALL_FAILED_NO_MATCHING_ABIS').id === 'arm', '应到 ARM 章节');
 });
 
-test('otros INSTALL_FAILED se dirigen al capítulo de instalación', () => {
-  assert(manual.topicForError('INSTALL_FAILED_INSUFFICIENT_STORAGE').id === 'install', 'debería ir al capítulo de instalación');
+test('其它 INSTALL_FAILED 定位到安装章节', () => {
+  assert(manual.topicForError('INSTALL_FAILED_INSUFFICIENT_STORAGE').id === 'install', '应到安装章节');
 });
 
-test('los errores originales de adb y sonido se dirigen por separado', () => {
-  assert(manual.topicForError('ADB_UNAUTHORIZED').id === 'adb', 'el error de adb debería ir a 6.4');
-  assert(manual.topicForError('audio disabled -no-audio').id === 'sound', 'el error de sonido debería ir a 6.7');
+test('adb 与声音的原始报错分别定位', () => {
+  assert(manual.topicForError('ADB_UNAUTHORIZED').id === 'adb', 'adb 报错应到 6.4');
+  assert(manual.topicForError('audio disabled -no-audio').id === 'sound', '声音报错应到 6.7');
 });
 
-test('el error original 0xC0000135 se dirige a 6.8 y no al capítulo de instalación', () => {
-  assert(manual.topicForError('emulator exit 3221225781').id === 'dll', 'el código de salida decimal debería ir a 6.8');
-  assert(manual.topicForError('0xC0000135 STATUS_DLL_NOT_FOUND').id === 'dll', 'el código de salida hexadecimal debería ir a 6.8');
+test('0xC0000135 原始报错定位到 6.8 而非安装章节', () => {
+  assert(manual.topicForError('emulator exit 3221225781').id === 'dll', '十进制退出码应到 6.8');
+  assert(manual.topicForError('0xC0000135 STATUS_DLL_NOT_FOUND').id === 'dll', '十六进制退出码应到 6.8');
 });
 
-console.log('\n[Manual integrado · punto de entrada único]');
-test('resolve acepta las formas cadena / issue / topic', () => {
-  assert(manual.resolve('INSTALL_FAILED_NO_MATCHING_ABIS').id === 'arm', 'debería reconocer una cadena');
-  assert(manual.resolve({ issue: 'audio.disabled' }).id === 'sound', 'debería reconocer un code de issue');
-  assert(manual.resolve({ topic: 'overview', reason: 'toolbar' }).anchor, 'debería reconocer un topic');
+console.log('\n[内置手册 · 统一入口]');
+test('resolve 接受字符串 / issue / topic 三种形状', () => {
+  assert(manual.resolve('INSTALL_FAILED_NO_MATCHING_ABIS').id === 'arm', '字符串应能识别');
+  assert(manual.resolve({ issue: 'audio.disabled' }).id === 'sound', 'issue code 应能识别');
+  assert(manual.resolve({ topic: 'overview', reason: 'toolbar' }).anchor, 'topic 应能识别');
 });
 
-test('una entrada desconocida vuelve al índice sin lanzar excepciones', () => {
+test('未知输入回目录页，不抛异常', () => {
   const r = manual.resolve({});
-  assert(r.id === 'overview' && r.anchor, 'debería volver al índice');
+  assert(r.id === 'overview' && r.anchor, '应回目录页');
 });
 
-console.log('\n[Manual integrado · conexión]');
-test('el proceso principal registra manual:open y el preload expone openManual', () => {
+console.log('\n[内置手册 · 接线检查]');
+test('主进程注册了 manual:open，preload 暴露了 openManual', () => {
   const main = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(ROOT, 'src', 'preload.js'), 'utf8');
-  assert(/ipcMain\.handle\('manual:open'/.test(main), 'el proceso principal no registra manual:open');
-  assert(/openManual:\s*\(payload\)/.test(preload), 'el preload no expone openManual');
-  assert(/new BrowserWindow\([\s\S]*manual\.html/.test(main), 'el proceso principal no crea la ventana del manual');
+  assert(/ipcMain\.handle\('manual:open'/.test(main), '主进程未注册 manual:open');
+  assert(/openManual:\s*\(payload\)/.test(preload), 'preload 未暴露 openManual');
+  assert(/new BrowserWindow\([\s\S]*manual\.html/.test(main), '主进程未创建手册窗口');
 });
 
-test('la barra de título y la página Acerca de tienen entrada al manual', () => {
+test('标题栏 / 关于页都有手册入口', () => {
   const html = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'app.js'), 'utf8');
-  assert(/id="btnManual"/.test(html), 'falta el botón del manual en la barra de título');
-  assert(/id="btnOpenManual"/.test(html), 'falta el botón del manual en la página Acerca de');
-  assert(/\$\('btnManual'\)\?\.addEventListener/.test(js), 'el botón de la barra de título no está vinculado');
-  assert(/\$\('btnOpenManual'\)\?\.addEventListener/.test(js), 'el botón de la página Acerca de no está vinculado');
+  assert(/id="btnManual"/.test(html), '标题栏缺少手册按钮');
+  assert(/id="btnOpenManual"/.test(html), '关于页缺少手册按钮');
+  assert(/\$\('btnManual'\)\?\.addEventListener/.test(js), '标题栏按钮未绑定');
+  assert(/\$\('btnOpenManual'\)\?\.addEventListener/.test(js), '关于页按钮未绑定');
 });
 
-test('un fallo de instalación o de reparación abre automáticamente el tutorial correspondiente', () => {
+test('安装失败与修复失败都会自动打开对应教程', () => {
   const js = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'app.js'), 'utf8');
-  assert(/openManualForError\(raw, 'install-failed'\)/.test(js), 'un fallo de instalación no abre el tutorial');
-  assert(/function failFix\([\s\S]*openManualForIssue\(issue, 'fix-failed'\)/.test(js), 'un fallo de reparación no abre el tutorial');
-  assert(/case 'audioService'/.test(js) && /case 'audio':/.test(js), 'la acción de reparación de sonido no está conectada');
-  assert(/case 'microphone':/.test(js), 'la acción de reparación del micrófono no está conectada');
+  assert(/openManualForError\(raw, 'install-failed'\)/.test(js), '安装失败未自动开教程');
+  assert(/function failFix\([\s\S]*openManualForIssue\(issue, 'fix-failed'\)/.test(js), '修复失败未自动开教程');
+  assert(/case 'audioService'/.test(js) && /case 'audio':/.test(js), '声音修复动作未接入');
+  assert(/case 'microphone':/.test(js), '麦克风修复动作未接入');
 });
 
-test('los elementos de diagnóstico tienen botón de tutorial', () => {
+test('诊断条目带教程按钮', () => {
   const js = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'app.js'), 'utf8');
-  assert(/class="dbg-help"/.test(js), 'a los elementos de detección automática les falta el botón de tutorial');
-  assert(/class="ec-help"/.test(js), 'a los elementos de autocomprobación les falta el botón de tutorial');
+  assert(js.includes("tr('v062.m0045'") && /class="dbg-help"/.test(zhMessages['v062.m0045']),
+    '自动检测条目缺少教程按钮');
+  assert(js.includes("tr('v062.m0063'") && /class="ec-help"/.test(zhMessages['v062.m0063']),
+    '自检条目缺少教程按钮');
 });
 
-test('0xC0000135 ya no se atribuye siempre a antivirus o falta de VC++', () => {
+test('0xC0000135 不再被一刀切成杀毒删 DLL / 缺 VC++', () => {
   const doctor = fs.readFileSync(path.join(ROOT, 'src', 'core', 'doctor.js'), 'utf8');
   const emu = fs.readFileSync(path.join(ROOT, 'src', 'core', 'emulator.js'), 'utf8');
-  assert(!/title: '运行时组件被杀毒软件删除或缺少 VC\+\+ 运行库'/.test(doctor), 'doctor sigue atribuyéndolo de forma estática a antivirus/VC++');
-  assert(!/缺少 DLL（VC\+\+ 运行库 \/ 运行时组件被杀毒删除）/.test(emu), 'la descripción del código de salida de emulator sigue siendo simplista');
-  assert(/原因待查/.test(emu) && /具体原因待定位/.test(doctor), 'debería indicar que la causa está por determinar');
+  assert(!/title: '运行时组件被杀毒软件删除或缺少 VC\+\+ 运行库'/.test(doctor), 'doctor 仍在静态归因杀毒/VC++');
+  assert(!/缺少 DLL（VC\+\+ 运行库 \/ 运行时组件被杀毒删除）/.test(emu), 'emulator 退出码描述仍在一刀切');
+  const zh = fs.readFileSync(path.join(ROOT, 'src', 'locales', 'zh-CN.json'), 'utf8');
+  assert(/原因待查/.test(JSON.parse(zh)['emulator.exit.dllLoad']) && /具体原因待定位/.test(zh), '应标明原因待定位');
 });
 
-console.log(`\nPruebas del manual integrado: ${passed} correctas, ${failed} fallidas\n`);
+console.log('\n[内置手册 · 英文版]');
+const htmlEn = fs.readFileSync(path.join(ROOT, 'src/ui/manual.en.html'), 'utf8');
+const idsOf = (s) => [...s.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
+const tagsOf = (s) => [...s.matchAll(/<\/?([a-zA-Z][a-zA-Z0-9]*)/g)].map((m) => m[0].toLowerCase());
+
+test('English manual has the same ids, in the same order, as the Chinese manual', () => {
+  assert(JSON.stringify(idsOf(htmlEn)) === JSON.stringify(idsOf(html)), 'id lists differ');
+  for (const topic of Object.values(manual.TOPICS)) {
+    const anchor = manual.ZH_ANCHORS[topic.id];
+    assert(htmlEn.includes(`id="${anchor}"`), `${topic.id} anchor ${anchor} missing in manual.en.html`);
+  }
+});
+
+test('English manual keeps the same structural sections as the Chinese manual', () => {
+  // 逐标签序列比对过于脆弱：翻译时会自然地把一个长段落拆成两段、或把列表改成段落，
+  // 语义与锚点没变，序列却对不上。这里检查真正影响导航/阅读的结构标签数量与关键标题。
+  const counts = (s) => {
+    const out = {};
+    for (const tag of ['h2', 'h3', 'ol', 'ul', 'table', 'blockquote', 'pre']) {
+      out[tag] = (s.match(new RegExp(`<${tag}[ >]`, 'g')) || []).length;
+    }
+    return out;
+  };
+  const a = counts(html);
+  const b = counts(htmlEn);
+  assert(a.h2 === b.h2, `h2 count differs: ${a.h2} vs ${b.h2}`);
+  assert(a.h3 === b.h3, `h3 count differs: ${a.h3} vs ${b.h3}`);
+  assert(a.table === b.table, `table count differs: ${a.table} vs ${b.table}`);
+  assert(a.pre === b.pre, `pre count differs: ${a.pre} vs ${b.pre}`);
+  assert(b.blockquote >= a.blockquote - 1, `blockquote count too low: ${b.blockquote} vs ${a.blockquote}`);
+  for (const id of idsOf(html)) {
+    if (id) assert(htmlEn.includes(`id="${id}"`), `English manual missing section id ${id}`);
+  }
+});
+
+test('English manual has no Han characters or CJK punctuation outside id/href anchor slugs', () => {
+  const text = htmlEn.replace(/\sid="[^"]*"/g, ' id=""').replace(/\shref="#[^"]*"/g, ' href="#"');
+  assert(!/[㐀-䶿一-鿿豈-﫿]/.test(text), 'Han characters found');
+  assert(!/[　-〿＀-￯]/.test(text), 'CJK or full-width punctuation found');
+});
+
+test('manual file follows the UI locale and main.js uses it with a zh fallback', () => {
+  assert(manual.fileForLocale('zh-CN') === 'manual.zh-CN.html', 'zh-CN should use manual.zh-CN.html');
+  assert(manual.fileForLocale('es') === 'manual.html', 'es should use the Spanish manual');
+  for (const l of ['en', 'pt-BR']) assert(manual.fileForLocale(l) === 'manual.en.html', `${l} should use manual.en.html`);
+  const main = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
+  assert(/manual\.fileForLocale\(resolveLocale\(i18n\.getLanguage\(\)\)\)/.test(main),
+    'main.js does not pick the manual file from the resolved locale');
+  assert(/existsSync\(manualFile\)[\s\S]{0,80}'manual\.html'/.test(main), 'main.js lacks the manual.html fallback');
+});
+
+test('localized launch errors keep ARM and ADB tutorial routing', () => {
+  const { getCatalog, format } = require('../src/core/i18n');
+  for (const locale of ['zh-CN', 'en', 'es', 'pt-BR', 'ru']) {
+    const catalog = getCatalog(locale);
+    for (const key of ['adb.launch.antiEmulator', 'adb.launch.translationCrash', 'adb.launch.missingNativeLib']) {
+      const error = format(catalog[key], ['org.example.app']);
+      assert(manual.topicForError(error).id === 'arm', locale + '/' + key);
+      assert(manual.topicForIssue({ code: 'runtime.bootFailed', detail: error }).id === 'arm', locale + '/issue');
+    }
+    assert(manual.topicForError(catalog['engine.adbUnauthorized.hint']).id === 'adb', locale + '/adb');
+  }
+});
+
+console.log(`\n内置手册测试：${passed} 通过，${failed} 失败\n`);
 process.exitCode = failed ? 1 : 0;

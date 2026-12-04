@@ -20,8 +20,6 @@
   const textApplied = new WeakMap();
   const attrOrigin = new WeakMap();
   const attrApplied = new WeakMap();
-  const valueOrigin = new WeakMap();
-  const valueApplied = new WeakMap();
   const reported = new Set();
 
   function reportMissing(text) {
@@ -35,7 +33,7 @@
   function skipped(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
       if (SKIP_TAGS.has(n.tagName)) return true;
-      if (n.hasAttribute && n.hasAttribute('data-i18n-skip')) return true;
+      if (n.hasAttribute && (n.hasAttribute('data-i18n-skip') || n.hasAttribute('data-i18n'))) return true;
     }
     return false;
   }
@@ -68,7 +66,7 @@
     if (src === undefined) {
       src = value;
       textOrigin.set(node, src);
-    } else if (textApplied.has(node) && value !== textApplied.get(node) && value !== src) {
+    } else if (value !== textApplied.get(node) && value !== src) {
       // 运行时用新的中文文案覆盖了这个节点：把新文案当作原文重新翻译
       src = value;
       textOrigin.set(node, src);
@@ -92,7 +90,7 @@
   }
 
   function translateAttr(el, name) {
-    if (!el || el.nodeType !== 1 || !el.hasAttribute(name)) return;
+    if (!el || el.nodeType !== 1 || !el.hasAttribute(name) || el.hasAttribute('data-i18n-' + name)) return;
     if (skipped(el)) return;
     const value = el.getAttribute(name);
     if (!value || !value.trim()) return;
@@ -106,7 +104,7 @@
     if (src === undefined) {
       src = value;
       originMap.set(name, src);
-    } else if (appliedMap.has(name) && value !== appliedMap.get(name) && value !== src) {
+    } else if (value !== appliedMap.get(name) && value !== src) {
       src = value;
       originMap.set(name, src);
     }
@@ -126,40 +124,12 @@
   }
 
   /**
-   * 只读展示值（例如设置里的运行时名称）默认不翻译：不碰用户输入框的 value。
-   * 需要翻译的输入框显式标 data-i18n-value，这里按 value 属性处理。
+   * 只读展示值（例如设置里的运行时名称）由 i18n.js 的 data-i18n-value 统一处理：
+   * 那里有真正的键（v058.m0215），切换语言时以属性为准重算。这里再按中文原文
+   * 查一次词典会把 value 属性写成另一份文本，导致两个翻译器互相覆盖。
    */
-  function translateValue(el) {
-    if (!el || el.nodeType !== 1 || !el.hasAttribute('data-i18n-value')) return;
-    if (skipped(el)) return;
-    const value = el.value;
-    if (value == null) return;
-
-    let src = valueOrigin.get(el);
-    if (src === undefined) {
-      src = value;
-      valueOrigin.set(el, src);
-    } else if (valueApplied.has(el) && value !== valueApplied.get(el) && value !== src) {
-      src = value;
-      valueOrigin.set(el, src);
-    }
-
-    const { lead, core, trail } = splitEdge(src);
-    if (!core) return;
-    const out = api.lookup(core);
-    if (out === undefined) {
-      if (value !== src) el.value = src;
-      valueApplied.delete(el);
-      return;
-    }
-    const next = lead + out + trail;
-    if (value !== next) el.value = next;
-    valueApplied.set(el, next);
-  }
-
   function translateElement(el) {
     for (const name of TEXT_ATTRS) translateAttr(el, name);
-    translateValue(el);
   }
 
   function walk(root) {

@@ -9,9 +9,11 @@
 const { BrowserWindow, screen, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { hookOptions } = require('./pointer');
 const store = require('./store');
 const { physicalRect } = require('./geometry');
+const { t } = require('./i18n');
 
 const TITLEBAR_H = 38;
 /**
@@ -24,7 +26,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function iconUrl(p) {
   if (!p || !fs.existsSync(p)) return '';
-  return `file:///${p.replace(/\\/g, '/').replace(/ /g, '%20')}?v=${fs.statSync(p).mtimeMs}`;
+  // 必须走 pathToFileURL，而不是手动把反斜杠换成 /、把空格换成 %20：
+  // 用户把数据目录放在 `D:\我的应用\#1工具` 这类路径时，手拼的 file:// 会被
+  // 浏览器按 URL 语法解析 —— `#` 之后全变 fragment、`%` 触发非法转义、
+  // 中文和 `?` 也会被截断，结果是「应用图标空白」。pathToFileURL 会正确
+  // 百分号编码这些字符，并且跨平台（Windows 盘符 / UNC 都能处理）。
+  try {
+    return `${pathToFileURL(p).href}?v=${fs.statSync(p).mtimeMs}`;
+  } catch (_) {
+    return '';
+  }
 }
 
 class AppWindow {
@@ -150,7 +161,7 @@ class AppWindow {
     // 独立窗口模式下「全屏」要作用在模拟器窗口上（我们这层壳是隐藏的，
     // maximize 一个隐藏窗口没有任何视觉效果，openDetached 会读这个标记）。
     this._wantFullscreen = !!fullscreen;
-    this.state = { label: label || '应用', tip: '正在启动安卓运行时…', ready: false, landscape: false };
+    this.state = { label: label || t('m0373'), tip: t('m0374'), ready: false, landscape: false };
 
     const area = this._area();
     const size = AppWindow.sizeFor(area, this.portrait, false);
@@ -519,7 +530,7 @@ class AppWindow {
     if (!this.isOpen) return this.state.landscape;
     const next = explicitNext === undefined || explicitNext === null
       ? !this.state.landscape : !!explicitNext;
-    this.setState({ tip: next ? '正在切换到横屏（重启安卓运行时，约 30-60 秒）…' : '正在切回竖屏（重启安卓运行时，约 30-60 秒）…', ready: false });
+    this.setState({ tip: t(next ? 'appwin.rotateLandscape' : 'appwin.rotatePortrait'), ready: false });
     if (typeof onRestart === 'function') {
       const ok = await onRestart(next).catch(() => false);
       if (ok) {

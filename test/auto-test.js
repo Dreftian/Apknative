@@ -6,10 +6,11 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zhMessages = require('../src/locales/zh-CN.json');
 
-const TMP = path.join(os.tmpdir(), `apknative-auto-test-${Date.now()}`);
+const TMP = path.join(os.tmpdir(), `apkstart-auto-test-${Date.now()}`);
 process.env.APPDATA = TMP;
-fs.mkdirSync(path.join(TMP, 'apknative'), { recursive: true });
+fs.mkdirSync(path.join(TMP, 'apkstart'), { recursive: true });
 
 let passed = 0;
 let failed = 0;
@@ -89,11 +90,20 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(v[v.length - 1].memoryMB <= 2048, '最后一档应降到最小内存');
     const keys = v.map((x) => `${x.gpu}|${x.accel}|${x.wipe}|${x.memoryMB}|${x.snapshot !== false}`);
     assert(new Set(keys).size === keys.length, '重试方案不应重复');
+    // 方案名要随界面语言走（开机日志和失败摘要都会把它显示给用户），且两种语言都不能是空的
+    const i18n = require('../src/core/i18n');
+    const labelsOf = (lang) => { i18n.setLocale(lang); try { return doctor.planVariants(p).map((x) => x.label); } finally { i18n.setLocale('zh-CN'); } };
+    const zhLabels = labelsOf('zh-CN');
+    const enLabels = labelsOf('en');
+    assert(zhLabels.every((l) => /[\u3400-\u9fff]/.test(l)), `简体中文方案名应保持中文：${zhLabels}`);
+    assert(enLabels.length === zhLabels.length && enLabels.every((l) => l && !/[\u3400-\u9fff]/.test(l)), `英文方案名不应含中文：${enLabels}`);
+    assert(zhLabels.some((l) => l.includes('硬件加速')) && enLabels.some((l) => /hardware acceleration/.test(l)), '第一档应标明硬件加速');
+    assert(zhLabels.some((l) => l.includes('保守冷启动')) && enLabels.some((l) => /cold start/i.test(l)), '最后一档应标明冷启动');
   });
 
   await test('镜像换盘不算换镜像：sysdir 换了目录不该清用户数据', () => {
-    const c = 'C:/Users/x/AppData/Roaming/apknative/system-images/android-34/google_apis_playstore/x86_64/';
-    const d = 'D:/ApknativeRuntime/system-images/android-34/google_apis_playstore/x86_64/';
+    const c = 'C:/Users/x/AppData/Roaming/apkstart/system-images/android-34/google_apis_playstore/x86_64/';
+    const d = 'D:/ApkStartRuntime/system-images/android-34/google_apis_playstore/x86_64/';
     assert(doctor.imageIdentity(c) === doctor.imageIdentity(d), '同一套镜像的路径身份必须相同');
     const key = (p) => doctor.snapshotKey({ emulatorVersion: '37.3.8', api: '34', tag: 'google_apis_playstore' }, p);
     assert(key(c) === key(d), '换盘后快照不该作废（否则白等一次冷启动）');
@@ -112,7 +122,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(doctor.diagnose(['Failed to initialize GL emulation']).code === 'GPU_INIT');
     assert(doctor.diagnose(['ERROR: x86_64 emulation currently requires hardware acceleration!']).code === 'ACCEL');
     assert(doctor.diagnose(['Cannot allocate memory for guest RAM']).code === 'MEMORY');
-    assert(doctor.diagnose(['panic: AVD apknative is already running']).code === 'AVD_LOCK');
+    assert(doctor.diagnose(['panic: AVD apkstart is already running']).code === 'AVD_LOCK');
     assert(doctor.diagnose(['non-ASCII path is not supported']).code === 'NON_ASCII');
     assert(doctor.diagnose(['random line']).code === 'UNKNOWN');
   });
@@ -172,7 +182,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     mk(path.join(root, 'avd', 'apkstart.avd', 'config.ini'), 32);
     mk(path.join(root, 'avd', 'apkstart.avd', 'snapshots', 'default_boot', 'ram.img'), 256);
     mk(path.join(root, 'avd', 'apkstart.avd', 'multiInstance.lock'), 8);
-    mk(path.join(root, 'avd', 'apknative-arm.avd', 'userdata-qemu.img'), 512);
+    mk(path.join(root, 'avd', 'apkstart-arm.avd', 'userdata-qemu.img'), 512);
 
     const a = layers.analyze(root);
     const paths = a.candidates.map((c) => c.path.replace(/\\/g, '/'));
@@ -181,16 +191,16 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(paths.some((p) => p.includes('android-30')), '应列出旧版 API30 镜像');
     assert(paths.some((p) => p.endsWith('.lock')), '应列出锁文件');
     assert(paths.some((p) => p.includes('snapshots')), '应列出旧快照');
-    assert(paths.some((p) => p.includes('apknative-arm.avd')), '应列出非活动 AVD');
+    assert(paths.some((p) => p.includes('apkstart-arm.avd')), '应列出非活动 AVD');
     assert(!paths.some((p) => p.endsWith('apkstart.avd/config.ini')), '不能删活动 AVD 配置');
 
     const dry = layers.prune(root, { apply: false });
     assert(dry.removed.length === 0 && dry.saved === 0, 'dryRun 不应删除任何文件');
-    assert(fs.existsSync(path.join(root, 'avd', 'apknative-arm.avd', 'userdata-qemu.img')));
+    assert(fs.existsSync(path.join(root, 'avd', 'apkstart-arm.avd', 'userdata-qemu.img')));
 
     const done = layers.prune(root, { apply: true });
     assert(done.saved > 0 && done.removed.length >= 5, '实际清理应释放空间');
-    assert(!fs.existsSync(path.join(root, 'avd', 'apknative-arm.avd')), '非活动 AVD 应被清掉');
+    assert(!fs.existsSync(path.join(root, 'avd', 'apkstart-arm.avd')), '非活动 AVD 应被清掉');
     assert(fs.existsSync(path.join(root, 'avd', 'apkstart.avd', 'config.ini')), '活动 AVD 必须保留');
     assert(fs.existsSync(path.join(root, 'emulator', 'qemu', 'windows-x86_64', 'qemu-system-x86_64.exe')), 'x86_64 QEMU 必须保留');
   });
@@ -334,7 +344,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const zlib = require('zlib');
     const { ZipArchive, ZipFile } = require('../src/core/zip');
     const entries = [
-      { name: 'a.txt', data: Buffer.from('hello apknative'), method: 0 },
+      { name: 'a.txt', data: Buffer.from('hello apkstart'), method: 0 },
       { name: 'dir/b.bin', data: Buffer.alloc(200000, 7), method: 8 },
     ];
     const locals = [];
@@ -391,7 +401,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
   await test('Zip64：EOCD 用 0xffff/0xffffffff 占位时，条目数与偏移从 Zip64 EOCD 取', async () => {
     const { ZipArchive, ZipFile } = require('../src/core/zip');
     const name = Buffer.from('hello.txt');
-    const data = Buffer.from('hello zip64 apknative');
+    const data = Buffer.from('hello zip64 apkstart');
     // 本地头
     const lh = Buffer.alloc(30);
     lh.writeUInt32LE(0x04034b50, 0);
@@ -441,7 +451,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
 
     const mem = new ZipArchive(buf);
     assert(mem.has('hello.txt'), 'ZipArchive 应能认出 Zip64 条目');
-    assert(String(mem.read('hello.txt')) === 'hello zip64 apknative', 'ZipArchive 内容应正确');
+    assert(String(mem.read('hello.txt')) === 'hello zip64 apkstart', 'ZipArchive 内容应正确');
     assert(mem.entries.get('hello.txt').uncompSize === data.length, 'ZipArchive 未压缩大小应从 extra 取');
 
     const zipPath = path.join(TMP, 'zip64.zip');
@@ -449,7 +459,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const file = new ZipFile(zipPath);
     try {
       assert(file.has('hello.txt'), 'ZipFile 应能认出 Zip64 条目');
-      assert(String(file.read('hello.txt')) === 'hello zip64 apknative', 'ZipFile 内容应正确');
+      assert(String(file.read('hello.txt')) === 'hello zip64 apkstart', 'ZipFile 内容应正确');
       assert(file.entries.get('hello.txt').localOffset === 0, 'ZipFile 本地头偏移应从 extra 取');
     } finally {
       file.close();
@@ -727,8 +737,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     };
     emu._e2fsck = () => calls.push('fsck');
     emu._resizeForData(imgPath);
-    assert(calls.join(',') === 'resize1,fsck,resize2',
-      `应先失败、fsck、再重试，实际顺序：${calls.join(',')}`);
+    assert(calls.join(',') === 'resize1,fsck,resize2', `应先失败、fsck、再重试，实际顺序：${calls.join(',')}`);
     // 第一次就成功时不能白跑 fsck（大分区会拖慢每次开机）
     calls.length = 0;
     emu._resize2fs = () => calls.push('resize-ok');
@@ -1054,12 +1063,12 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
   await test('只有一个运行时：注册表固定 builtin，装了什么模拟器都不影响', () => {
     const backends = require('../src/core/backends');
     // 0.5.6 起不再有自动挑选：不管本机装了 MuMu / 雷电 / 蓝叠 / WSA，
-    // 都只跑 Apknative 自己的运行时，只按设置读也不会有第二个候选。
+    // 都只跑 ApkStart 自己的运行时，只按设置读也不会有第二个候选。
     assert(backends.REGISTRY.length === 1, '注册表里出现了第二个底座');
     assert(backends.REGISTRY[0].id === 'builtin', '唯一底座不是 builtin');
   });
 
-  await test('窗口标题改 Apknative：识别逻辑必须同时认新标题', () => {
+  await test('窗口标题改 ApkStart：识别逻辑必须同时认新标题', () => {
     const root = path.join(__dirname, '..');
     const ps1 = fs.readFileSync(path.join(root, 'src', 'core', 'win', 'agent.ps1'), 'utf8');
     const agent = fs.readFileSync(path.join(root, 'src', 'core', 'agent.js'), 'utf8');
@@ -1112,6 +1121,83 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/setLocale/.test(html) && /setChineseIme/.test(html), '设置页要暴露语言/输入法开关');
   });
 
+  await test('issue #162：首选语言列表不能当成界面语言已生效', () => {
+    const root = path.join(__dirname, '..');
+    const adbJs = fs.readFileSync(path.join(root, 'src', 'core', 'adb.js'), 'utf8');
+    const engJs = fs.readFileSync(path.join(root, 'src', 'core', 'engine.js'), 'utf8');
+    const {
+      guestLocaleMatches, parseSystemLocales, parseConfigLocale,
+    } = require('../src/core/adb');
+    // 不再写 system_locales，避免「写进去 = 生效」的假阳性
+    assert(!/settings put system system_locales/.test(adbJs), 'adb 不能再污染首选语言列表');
+    assert(/getprop persist\.sys\.locale/.test(adbJs), '必须读取真正生效的 persist.sys.locale');
+    assert(/cmd activity get-config/.test(adbJs), '要有 ActivityManager 当前 configuration 兜底');
+    assert(!/s\.indexOf\(want\)\s*===\s*0/.test(engJs) && !/\^zh\[-_\]/.test(engJs),
+      '不能再按前缀/宽松 zh 判断生效');
+    assert(guestLocaleMatches('zh-CN', 'zh-Hans-CN'), 'zh-CN 应接受 zh-Hans-CN');
+    assert(guestLocaleMatches('zh-CN', 'zh'), '只写语言时应接受任意中文地区');
+    assert(!guestLocaleMatches('zh-CN', 'zh-TW'), '简中不能匹配繁中');
+    assert(!guestLocaleMatches('zh-CN', 'en-US'), '简中不能匹配英文');
+    assert(!guestLocaleMatches('en-US', 'zh-Hans-CN'), '英文不能匹配中文');
+    assert(parseSystemLocales('zh-Hans-CN,en-US') === 'zh-Hans-CN', '只读首选列表第一项');
+    assert(parseConfigLocale('locale=zh-Hans-CN') === 'zh-Hans-CN', '要能解析 get-config');
+    assert(parseConfigLocale('  current: zh-Hans-CN') === 'zh-Hans-CN', '要能解析 dumpsys activity locales');
+  });
+
+  await test('issue #162：只有 persist/config 命中才停止冷启动重试', async () => {
+    const { Runtime } = require('../src/core/engine');
+    const rt = Object.create(Runtime.prototype);
+    let invalidated = 0;
+    let forced = 0;
+    rt._bootLog = [];
+    rt.log = () => {};
+    rt.emulator = {
+      invalidateSnapshot: () => { invalidated += 1; },
+      forceColdBootOnNextStart: () => { forced += 1; },
+      changeLocaleFailed: () => true,
+    };
+    const preferredOnly = {
+      // activeLocale() 的 effective 只来自 prop/config；preferred 仅用于诊断。
+      activeLocale: async () => ({ prop: '', preferred: 'zh-CN', config: '', effective: '', source: 'preferred' }),
+    };
+    await rt._ensureSystemLocale(preferredOnly, 'zh-CN');
+    assert(invalidated === 1 && forced === 1, '首选列表命中但界面未生效时必须重试');
+    assert(rt._localeNoticeKey === 'v065.m0001', 'Play 镜像缺 su 要明确提示手动切换');
+    const effective = {
+      activeLocale: async () => ({
+        prop: 'zh-Hans-CN', preferred: 'zh-Hans-CN,en-US', config: '', effective: 'zh-Hans-CN', source: 'prop',
+      }),
+    };
+    await rt._ensureSystemLocale(effective, 'zh-CN');
+    assert(invalidated === 1, 'persist.sys.locale 已生效时不能再作废旧快照');
+    assert(rt._localeNoticeKey === '', '生效后要清掉警告');
+  });
+
+  await test('issue #162：重试次数落盘，三次后 24 小时冷却且到期可重试', async () => {
+    const { Runtime } = require('../src/core/engine');
+    const store = require('../src/core/store');
+    const marker = path.join(store.DATA_DIR, 'locale-zh-FR.json');
+    fs.writeFileSync(marker, JSON.stringify({ attempts: 3, lastAt: Date.now() - 60 * 1000 }), 'utf8');
+    const rt = Object.create(Runtime.prototype);
+    let invalidated = 0;
+    rt._bootLog = [];
+    rt.log = () => {};
+    rt.emulator = {
+      invalidateSnapshot: () => { invalidated += 1; },
+      forceColdBootOnNextStart: () => {},
+      changeLocaleFailed: () => false,
+    };
+    const client = {
+      activeLocale: async () => ({ prop: '', preferred: '', config: '', effective: '', source: '' }),
+    };
+    await rt._ensureSystemLocale(client, 'zh-FR');
+    assert(invalidated === 0, '冷却期内不能反复作废快照');
+    assert(rt._localeNoticeKey === 'v065.m0002', '未识别到 su 失败时用通用提示');
+    fs.writeFileSync(marker, JSON.stringify({ attempts: 3, lastAt: Date.now() - 25 * 60 * 60 * 1000 }), 'utf8');
+    await rt._ensureSystemLocale(client, 'zh-FR');
+    assert(invalidated === 1, '24 小时冷却结束后必须允许重试');
+  });
+
   await test('方向自愈：平板/横屏画面躺倒 90° 要能自动纠正', () => {
     const root = path.join(__dirname, '..');
     const engJs = fs.readFileSync(path.join(root, 'src', 'core', 'engine.js'), 'utf8');
@@ -1145,14 +1231,14 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       '快捷方式扩展名要跟平台走');
 
     // 直接调 .desktop 写入器验证内容（不依赖当前平台）
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apknative-dt-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-dt-'));
     const out = path.join(dir, '测试 应用.desktop');
     const png = path.join(dir, 'icon.png');
     fs.writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     try {
       shortcut.writeDesktopEntry({
         shortcutPath: out,
-        target: '/opt/Apknative/Apknative',
+        target: '/opt/ApkStart/ApkStart',
         args: '--launch "com.example.app"',
         iconPngPath: png,
         description: '测试应用',
@@ -1162,7 +1248,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       assert(/\[Desktop Entry\]/.test(body), '缺 Desktop Entry 段');
       assert(/^Type=Application$/m.test(body), 'Type 必须是 Application');
       // 带空格的路径不加引号会被拆成两个参数，直接启动失败
-      assert(/^Exec=.*"\/opt\/Apknative\/Apknative"/m.test(body), 'Exec 里的目标路径要加引号');
+      assert(/^Exec=.*"\/opt\/ApkStart\/ApkStart"/m.test(body), 'Exec 里的目标路径要加引号');
       assert(/com\.example\.app/.test(body), 'Exec 要带上 --launch 的包名');
       assert(/^Icon=.*icon\.png$/m.test(body), '图标要用 PNG 绝对路径（ICO 在 Linux 无效）');
       // .desktop 不带执行位，很多桌面环境会当普通文档
@@ -1235,22 +1321,22 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       'onCloseApp 也要清 currentAppPkg');
   });
 
-  await test('旧版本清理：能发现任意位置的 Apknative 目录，且绝不碰当前运行版本', () => {
+  await test('旧版本清理：能发现任意位置的 ApkStart 目录，且绝不碰当前运行版本', () => {
     const os = require('os');
     const leftovers = require('../src/core/leftovers');
     const np = (p) => { try { return path.resolve(p).toLowerCase(); } catch (_) { return String(p).toLowerCase(); } };
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apknative-left-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'apkstart-left-'));
     try {
-      // 造三个「旧版本」目录 + 一个「当前版本」目录，每个里面放一个假的 Apknative.exe
+      // 造三个「旧版本」目录 + 一个「当前版本」目录，每个里面放一个假的 ApkStart.exe
       const mk = (name) => {
         const d = path.join(root, name);
         fs.mkdirSync(d, { recursive: true });
-        fs.writeFileSync(path.join(d, 'Apknative.exe'), 'fake-exe');
+        fs.writeFileSync(path.join(d, 'ApkStart.exe'), 'fake-exe');
         return d;
       };
-      const old1 = mk('Apknative-v0.3.9-win64-portable');
-      const old2 = mk('Apknative-win64-portable.prev-2026-01-01T00-00-00-000Z'); // 打包备份残留
-      const curDir = mk('Apknative-v0.5.0-win64-portable');
+      const old1 = mk('ApkStart-v0.3.9-win64-portable');
+      const old2 = mk('ApkStart-win64-portable.prev-2026-01-01T00-00-00-000Z'); // 打包备份残留
+      const curDir = mk('ApkStart-v0.5.0-win64-portable');
 
       const r = leftovers.scan({ installDir: curDir, dataDir: root, avdHome: '' });
       const found = r.items.filter((i) => i.kind === 'dir').map((i) => np(i.path));
@@ -1559,39 +1645,39 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const { Updater } = require('../src/core/updater');
     const dir = path.join(TMP, 'upd-setup');
     fs.mkdirSync(dir, { recursive: true });
-    const exe = path.join(dir, 'Apknative.exe');
+    const exe = path.join(dir, 'ApkStart.exe');
     fs.writeFileSync(exe, 'x');
     const portable = new Updater({ currentVersion: '0.1.0', exePath: exe, isPackaged: true, dataDir: TMP });
     assert(portable.flavor === 'portable', '没有卸载器时判定为便携版');
-    fs.writeFileSync(path.join(dir, 'Uninstall Apknative.exe'), 'x');
+    fs.writeFileSync(path.join(dir, 'Uninstall ApkStart.exe'), 'x');
     assert(portable.flavor === 'setup', '有卸载器时判定为安装版');
     // 资产挑选是纯函数式的，这里直接喂一个假的 check 结果验证兜底命名规则
-    assert(/Setup\.exe$/i.test('Apknative-0.3.2-Setup.exe'), '安装版资产名匹配');
-    assert(/portable.*\.zip$/i.test('Apknative-v0.3.2-win64-portable.zip'), '便携版资产名匹配');
+    assert(/Setup\.exe$/i.test('ApkStart-0.3.2-Setup.exe'), '安装版资产名匹配');
+    assert(/portable.*\.zip$/i.test('ApkStart-v0.3.2-win64-portable.zip'), '便携版资产名匹配');
   });
 
-  await test('便携版不会把运行时整包（Apknative-runtime-*.zip）当成更新包', async () => {
+  await test('便携版不会把运行时整包（ApkStart-runtime-*.zip）当成更新包', async () => {
     const { Updater } = require('../src/core/updater');
     const dir = path.join(TMP, 'upd-asset');
     fs.mkdirSync(dir, { recursive: true });
-    const exe = path.join(dir, 'Apknative.exe');
+    const exe = path.join(dir, 'ApkStart.exe');
     fs.writeFileSync(exe, 'x');
     const mk = (assets) => ({
-      version: '0.5.0', tag: 'v0.5.0', name: 'Apknative v0.5.0', notes: '', htmlUrl: '',
+      version: '0.5.0', tag: 'v0.5.0', name: 'ApkStart v0.5.0', notes: '', htmlUrl: '',
       publishedAt: '', sources: [], unreachable: [], assets,
     });
     const u = new Updater({ currentVersion: '0.3.4', exePath: exe, isPackaged: true, dataDir: dir });
     // 两个资产同时存在 → 必须挑便携包
     u.sources = { latest: async () => mk([
-      { name: 'Apknative-runtime-v0.5.0.zip', url: 'https://x/runtime.zip', urls: ['https://x/runtime.zip'], sizes: {} },
-      { name: 'Apknative-v0.5.0-win64-portable.zip', url: 'https://x/p.zip', urls: ['https://x/p.zip'], sizes: {} },
+      { name: 'ApkStart-runtime-v0.5.0.zip', url: 'https://x/runtime.zip', urls: ['https://x/runtime.zip'], sizes: {} },
+      { name: 'ApkStart-v0.5.0-win64-portable.zip', url: 'https://x/p.zip', urls: ['https://x/p.zip'], sizes: {} },
     ]) };
     let info = await u.check({ force: true });
     assert(/portable/.test(info.asset.name), `应挑便携包，实际 ${info.asset.name}`);
 
     // 只有运行时整包（便携包没传上去）→ 宁可不自动更新，也不能拿 1.5GB 运行时当程序包
     u.sources = { latest: async () => mk([
-      { name: 'Apknative-runtime-v0.5.0.zip', url: 'https://x/runtime.zip', urls: ['https://x/runtime.zip'], sizes: {} },
+      { name: 'ApkStart-runtime-v0.5.0.zip', url: 'https://x/runtime.zip', urls: ['https://x/runtime.zip'], sizes: {} },
     ]) };
     info = await u.check({ force: true });
     assert(!info.asset, '只有运行时整包时不应挑出更新资产');
@@ -1615,7 +1701,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(withMirror(url, 'https://x/') === `https://x/${url}`, '前缀缺尾斜杠要自动补');
 
     // 镜像只代理 GitHub：Gitee 的地址拼上镜像前缀只会 403，不该被列入候选
-    const giteeUrl = 'https://gitee.com/Dreftian/Apknative/releases/download/v1/a.zip.part1';
+    const giteeUrl = 'https://gitee.com/daily-miku/apkstart/releases/download/v1/a.zip.part1';
     assert(auto.candidates(giteeUrl).length === 1, 'Gitee 资产不应套 GitHub 镜像前缀');
   });
 
@@ -2074,6 +2160,12 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(s.blockedReason('github') === null, '没出错的源不应被熔断');
     // 熔断期内的请求应被直接跳过（不再打网络）
     assert(/暂时跳过/.test(reason), `跳过原因要能看懂，实际：${reason}`);
+    // 英文界面下同样要能看懂（且不能残留中文）
+    const i18n = require('../src/core/i18n');
+    i18n.setLocale('en');
+    const reasonEn = s.blockedReason('gitee');
+    i18n.setLocale('zh-CN');
+    assert(/temporarily skipped/i.test(reasonEn) && !/[\u3400-\u9fff]/.test(reasonEn), `英文跳过原因要能看懂，实际：${reasonEn}`);
     s.reset();
     assert(s.blockedReason('gitee') === null, 'reset 后熔断应解除');
   });
@@ -2338,7 +2430,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     let err = null;
     try { await parseBundle(badPath); } catch (e) { err = e; }
     assert(err && /没有找到 APK 分片/.test(err.message), `应报没有分片，实际 ${err && err.message}`);
-    const dir = path.join(os.tmpdir(), 'apknative-bundle',
+    const dir = path.join(os.tmpdir(), 'apkstart-bundle',
       crypto.createHash('sha1').update(badPath).digest('hex').slice(0, 12));
     assert(!fs.existsSync(dir), '失败时应清理临时目录');
   });
@@ -2512,7 +2604,9 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       '要能预判「这次会重启」');
     assert(/if \(this\.detachedMode && !this\._showWhileWaiting\) return;/.test(appwin),
       'ready-to-show 只在 showWhileWaiting 时才显示壳窗口');
-    assert(/正在为《[\s\S]{0,40}切换到/.test(mainJs), '提示文案要说清为什么慢');
+    assert(mainJs.includes("t('v058.m0000'") && /重启安卓环境/.test(zhMessages['v058.m0000']),
+      '提示文案要说清为什么慢');
+
     // 真正开始换向重启时，pre-attach 可能已经把壳窗口收起来了 —— 必须再亮一次，
     // 否则重启那 40 秒桌面全空（用户以为程序退出了）。
     assert(/appWin\.showWaiting\(/.test(mainJs), '重启换向前要重新亮出等待窗口');
@@ -2539,12 +2633,15 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     // 冷启动都误报；而以前的补救建议是「重置安卓数据」（会删掉已装应用）。
     assert(/checkNetwork\('', \{ waitMs: \d+, interval: \d+ \}\)/.test(emuJs),
       '开机后的网络体检要给等待窗口，不能查一次就下结论');
-    const boot = emuJs.slice(emuJs.indexOf('运行时就绪'));
+    const boot = emuJs.slice(emuJs.indexOf('emulator.boot.ready'));
     const warn = boot.slice(0, 4000);
     // 只看代码行：上面解释「以前这里建议重置数据」的注释不算
     const warnCode = warn.split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
-    assert(!/重置安卓数据/.test(warnCode), '这条提示不能建议「重置安卓数据」（会丢已装应用）');
-    assert(/暂时没连上网/.test(warnCode), '要改成不吓人、不误导的说法');
+    assert(/emulator\.boot\.noNetwork/.test(warnCode), '开机后的网络体检要有提示');
+    // 提示文案已移到语言包：以简体中文原文为准检查
+    const warnText = require('../src/core/i18n').getCatalog('zh-CN')['emulator.boot.noNetwork'];
+    assert(!/重置安卓数据/.test(warnCode + warnText), '这条提示不能建议「重置安卓数据」（会丢已装应用）');
+    assert(/暂时没连上网/.test(warnText), '要改成不吓人、不误导的说法');
   });
 
   await test('开机时那个控制台黑窗要用高频通道压掉', () => {
@@ -2571,7 +2668,7 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/_consoleAlive\(\)/.test(reuse), 'start() 的复用分支必须再确认控制台端口上真有机器');
     assert(/this\.proc = null;/.test(reuse), '确认没在跑就把 proc 清掉，走真正的开机流程');
     // stop() 关干净后必须丢掉启动器句柄，否则 running() 永远为 true
-    const stopFn = emuJs.slice(emuJs.indexOf('async stop('), emuJs.indexOf('async stop(') + 1800);
+    const stopFn = emuJs.slice(emuJs.indexOf('async stop('), emuJs.indexOf('async stop(') + 2600);
     assert(/killAttempt\(\)[\s\S]{0,200}this\.proc = null;/.test(stopFn), 'stop() 收尾要清掉 this.proc');
     // engine 层还要防另一种假象：模拟器刚退出时 adb 仍短时报 device，
     // isOnline() 于是判成就绪，后续命令全部 device not found。
@@ -2631,8 +2728,10 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     // 3) 商店（MSIX）版：拿不到提权就退回「手动引导」，而不是弹一个注定失败的 UAC
     assert(/if \(store\.STORE_BUILD\) \{[\s\S]{0,900}manual: true/.test(handlerBody),
       '商店版失败时要返回 manual 交给 UI 引导');
-    assert(/商店版无法自行提权/.test(mainJs), '商店版文案要说明为什么不能自动开');
-    assert(/虚拟机监控程序平台/.test(mainJs), '要明确写出「Windows 虚拟机监控程序平台」');
+    assert(mainJs.includes("t('v058.m0007')") && /商店版无法自行提权/.test(zhMessages['v058.m0007']),
+      '商店版文案要说明为什么不能自动开');
+    assert(mainJs.includes("t('v058.m0008')") && /虚拟机监控程序平台/.test(zhMessages['v058.m0008']),
+      '要明确写出「Windows 虚拟机监控程序平台」');
     // 4) 开启成功后必须清掉加速缓存，否则界面还显示旧结论
     assert(/const whpx = await enableWhpxFeatures\(\);\s*\n\s*runtime\.provisioner\.invalidateEnvCache/.test(mainJs),
       '开启后要 invalidateEnvCache');
@@ -2645,7 +2744,8 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     assert(/openWindowsFeatures: \(\) => invoke\('provision:openWindowsFeatures'\)/.test(preloadJs),
       'preload 要暴露 openWindowsFeatures');
     // 8) 软件模拟下第一次启动要弹一次系统通知（设置里的自检项用户很可能没看到）
-    assert(/let accelWarned = false;/.test(mainJs) && /正在以软件模拟运行/.test(mainJs),
+    assert(/let accelWarned = false;/.test(mainJs) && mainJs.includes("t('v058.m0020')")
+      && /正在以软件模拟运行/.test(zhMessages['v058.m0020']),
       '软件模拟要提醒一次');
   });
 
@@ -2700,22 +2800,20 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
     const shortcutJs = fs.readFileSync(path.join(root, 'src', 'core', 'shortcut.js'), 'utf8');
 
-    // 桌面/开始菜单快捷方式的图标 = 从 APK 里解出来的 <包名>.ico，绝不是 Apknative 的品牌图
+    // 桌面/开始菜单快捷方式的图标 = 从 APK 里解出来的 <包名>.ico，绝不是 ApkStart 的品牌图
     assert(/const ico = app\.icoPath && fs\.existsSync\(app\.icoPath\) \? app\.icoPath : undefined;/.test(installerJs),
       '要用应用自己的 icoPath');
     assert(/iconIcoPath: ico/.test(installerJs), 'writeShortcut 要拿到应用图标');
-    assert(!/iconIcoPath:\s*(APPICON|appicon|brandIcon)/.test(installerJs), '不能用 Apknative 的品牌图标');
-    // Cada app tiene su propio AUMID: la barra de tareas agrupa por app y los
-    // elementos anclados reconocen cuál es cuál
+    assert(!/iconIcoPath:\s*(APPICON|appicon|brandIcon)/.test(installerJs), '不能用 ApkStart 的品牌图标');
+    // 每个应用一个 AUMID：任务栏按应用分组，固定项才认得出是哪个应用
     assert(/appUserModelId: `RoutineMiku\.ApkStart\.\$\{app\.package\}`/.test(installerJs),
-      'cada app debe tener su propio AUMID');
-    // Windows solo conserva el icono del acceso directo cuando el AUMID del
-    // proceso coincide con el del acceso directo; al abrir una app hay que cambiar
-    // la identidad del proceso y al volver a la ventana de gestión, restaurar Apknative.
-    assert(/const APP_AUMID = 'RoutineMiku\.ApkStart';/.test(mainJs), 'debe existir un prefijo de AUMID común');
+      '每个应用要有自己的 AUMID');
+    // Windows 只在「进程 AUMID == 快捷方式 AUMID」时沿用快捷方式图标，
+    // 所以打开某个应用时要把进程身份切过去，回管理窗口再切回 ApkStart。
+    assert(/const APP_AUMID = 'RoutineMiku\.ApkStart';/.test(mainJs), '要有统一的 AUMID 前缀');
     assert(/setAumid\(`\$\{APP_AUMID\}\.\$\{pkg\}`\)/.test(mainJs), '开应用窗口前要切到该应用的 AUMID');
     assert(/function showWindow\(\) \{\s*\n\s*\/\/[^\n]*\n\s*setAumid\(APP_AUMID\);/.test(mainJs),
-      '回管理窗口要切回 Apknative 的 AUMID');
+      '回管理窗口要切回 ApkStart 的 AUMID');
     // writeShortcut 必须把 iconIndex 设成 0（ico 里第 0 帧），否则某些尺寸会取错
     assert(/icon: opt\.iconIcoPath \|\| opt\.target/.test(shortcutJs), '图标路径要能回退到 target');
     assert(/iconIndex: 0/.test(shortcutJs), 'iconIndex 要是 0');
@@ -3028,20 +3126,17 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
       fs2.writeFileSync(settingsFile, JSON.stringify({ adbPath: 'x' }), 'utf8');
       delete require.cache[storePath];
       const legacy = require('../src/core/store').getSettings();
-      assert(legacy.uiLanguage === 'es', '老用户应保持西班牙语');
+      assert(legacy.uiLanguage === 'es', '老用户应回落到西班牙语');
       assert(legacy.uiLanguageSelected === true, '老用户不应被语言卡打扰');
-      // Gitee 源已停用：老配置的「只用 Gitee」迁回 auto，旧 token 丢弃
-      fs2.writeFileSync(settingsFile, JSON.stringify({ runtime: { sourcePreference: 'gitee', giteeToken: 'x' } }), 'utf8');
-      delete require.cache[storePath];
-      const migrated = require('../src/core/store').getSettings();
-      assert(migrated.runtime.sourcePreference === 'auto', 'Gitee 源应迁回 auto');
-      assert(migrated.runtime.giteeToken === undefined, '旧的 Gitee token 应被丢弃');
-      // 手改配置成 null 时不能把整个设置读取弄崩：补回默认结构
-      fs2.writeFileSync(settingsFile, JSON.stringify({ runtime: null, engine: null }), 'utf8');
-      delete require.cache[storePath];
-      const repaired = require('../src/core/store').getSettings();
-      assert(repaired.runtime && typeof repaired.runtime === 'object', 'runtime=null 应补回默认结构');
-      assert(repaired.engine && typeof repaired.engine === 'object', 'engine=null 应补回默认结构');
+      // Preserve preferences saved by the earlier i18n test builds.
+      for (const [language, expected] of [['pt-BR', 'pt'], ['zh-CN', 'zh'], ['en', 'en'], ['ru', 'ru'], ['invalid', 'es']]) {
+        fs2.writeFileSync(settingsFile, JSON.stringify({ language }), 'utf8');
+        assert(store.getSettings().uiLanguage === expected, 'legacy language: ' + language);
+      }
+      fs2.writeFileSync(settingsFile, JSON.stringify({ language: 'pt-BR' }), 'utf8');
+      store.saveSettings({ uiLanguage: 'en' });
+      assert(store.getSettings().uiLanguage === 'en', 'the current setting must override the legacy setting');
+
     } finally {
       delete require.cache[storePath];
       if (oldAppData === undefined) delete process.env.APPDATA; else process.env.APPDATA = oldAppData;

@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('./i18n');
 /**
  * 设备自适应 / 自动诊断（零配置底座）
  *
@@ -60,6 +61,22 @@ function versionNumbers(v) {
 }
 
 /**
+ * 从显卡名称判断厂商。纯函数，便于单测，也供 preflight 复用。
+ *
+ * 不能只匹配英文关键字：中文/日文/韩文系统里 Intel 显卡叫
+ * 「英特尔(R) UHD Graphics」「インテル UHD」「인텔 UHD」，NVIDIA 叫「英伟达」；
+ * 只认英文就会在这些机器上返回 unknown，进而选错渲染后端。
+ * 匹配顺序按「独显优先」——虚拟显卡名字里可能同时出现 intel。
+ */
+function gpuVendorOf(name) {
+  const s = String(name || '');
+  if (/nvidia|geforce|rtx\s|gtx\s|quadro|英伟达/i.test(s)) return 'nvidia';
+  if (/(?<!virtual\s)(amd|radeon|rx\s\d)|超威/i.test(s)) return 'amd';
+  if (/intel|uhd\s|iris|arc\s|英特尔|インテル|인텔/i.test(s)) return 'intel';
+  return 'unknown';
+}
+
+/**
  * 检测 GPU 厂商（NVIDIA / AMD / Intel），用于调整渲染后端优先级。
  * 只在 Windows 上查 WMI；其他平台返回 'unknown'。
  * 结果缓存 10 分钟，避免每次 chooseProfile 都 spawn wmic。
@@ -73,9 +90,14 @@ function detectGpuVendor() {
     // wmic 在 Win11 24H2+ 已被移除，改用 PowerShell Get-CimInstance
     let names = '';
     try {
+      // 强制 UTF-8 输出：中文 Windows 的 GPU 名是「英特尔(R) UHD Graphics」这种
+      // 本地化字符串，PowerShell 5.1 默认按 OEM 代码页（936/932/866）输出，
+      // Node 按 utf8 读会变成乱码，后面的厂商关键字就全都匹配不上 ——
+      // 换台非英文系统的机器，渲染后端选择就会退化成 unknown。
       names = execFileSync('powershell.exe', [
         '-NoProfile', '-Command',
-        '(Get-CimInstance Win32_VideoController).Name -join "|"',
+        'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }; '
+        + '(Get-CimInstance Win32_VideoController).Name -join "|"',
       ], { encoding: 'utf8', windowsHide: true, timeout: 8000 });
     } catch (_) {
       // 回退到 wmic（老系统仍可用）
@@ -84,12 +106,7 @@ function detectGpuVendor() {
           { encoding: 'utf8', windowsHide: true, timeout: 5000 });
       } catch (__) { /* ignore */ }
     }
-    const lower = String(names).toLowerCase();
-    let vendor = 'unknown';
-    // 优先匹配独显（NVIDIA/AMD），虚拟显示适配器排在后面
-    if (/nvidia|geforce|rtx\s|gtx\s/.test(lower)) vendor = 'nvidia';
-    else if (/(?<!virtual\s)(amd|radeon|rx\s\d)/.test(lower)) vendor = 'amd';
-    else if (/intel|uhd\s|iris|arc\s/.test(lower)) vendor = 'intel';
+    const vendor = gpuVendorOf(names);
     _gpuVendorCache = { vendor, at: Date.now() };
     return vendor;
   } catch (_) {
@@ -221,10 +238,12 @@ function chooseProfile({
   // 自动值也跟磁盘余量走：50GB 级游戏解包后接近 90GB，余量大的机器给 16GB 起步，
   // 免得装完第一个大游戏就开始报「空间不足」。
   const autoDataMB = disk && disk < 12288 ? 4096 : (disk && disk > 262144 ? 16384 : 6144);
-  // 用户指定时按「所在磁盘的 80%」封顶：填 128GB 但盘里只有 20GB，只会装到一半失败
-  const dataMaxMB = disk ? Math.max(2048, Math.floor((disk * 0.8) / 1024) * 1024) : 262144;
+  // 用户指定时按「所在磁盘的 80%」封顶：填 1TB 但盘里只有 20GB，只会装到一半失败。
+  // 0.6.5：上限从 256GB 提到 1TB；userdata 是稀疏文件，按实际写入增长，不会立刻占满。
+  const DATA_CAP_MB = 1048576; // 1024GB
+  const dataMaxMB = disk ? Math.max(2048, Math.floor((disk * 0.8) / 1024) * 1024) : DATA_CAP_MB;
   const dataMB = wantGB > 0
-    ? clamp(Math.round(wantGB * 1024), 2048, Math.min(262144, dataMaxMB))
+    ? clamp(Math.round(wantGB * 1024), 2048, Math.min(DATA_CAP_MB, dataMaxMB))
     : autoDataMB;
 
   const gpus = gpuCandidates(emulatorVersion);
@@ -309,13 +328,13 @@ function planVariants(profile) {
   const safeGpu = gpus.find((g) => /software|swiftshader/.test(g)) || firstGpu;
   const ordered = [firstGpu, ...gpus.filter((g) => g !== firstGpu && /swiftshader|swangle/.test(g))].slice(0, 2);
   for (const gpu of ordered) {
-    out.push({ ...profile, gpu, label: `${gpu} / ${profile.accel === 'auto' ? '硬件加速' : '软件模拟'}`, wipe: false, snapshot: true });
+    out.push({ ...profile, gpu, label: t(profile.accel === 'auto' ? 'doctor.plan.hardware' : 'doctor.plan.software', [gpu]), wipe: false, snapshot: true });
   }
   out.push({
     ...profile,
     gpu: safeGpu,
     accel: 'off',
-    label: '关闭加速的软件模拟（慢，但兼容性最好）',
+    label: t('doctor.plan.noAccel'),
     wipe: false,
     snapshot: false,
   });
@@ -326,10 +345,10 @@ function planVariants(profile) {
     memoryMB: 2048,
     cores: 2,
     dataMB: Math.min(profile.dataMB, 2048),
-    label: '保守冷启动（最小内存 + 清快照）',
+    label: t('doctor.plan.conservative'),
     // 这里**绝对不能** wipe：以前写的是 wipe:true，而磁盘写满时每次尝试都会失败，
     // 于是连续重试把用户已装的应用和存档一起「清快照 + 清数据」了 ——
-    // 「磁盘满了，结果打开 Apknative 应用全没了」就是这么发生的。
+    // 「磁盘满了，结果打开 ApkStart 应用全没了」就是这么发生的。
     // 需要重建 userdata 时由 ensureDataPartition 自己判断（它只在镜像损坏时重建），
     // 不靠启动参数里的 -wipe-data。
     wipe: false,
@@ -368,9 +387,9 @@ async function freePortPair(start = 5554) {
 /**
  * adb server 端口：固定不复用探测。
  * 之前是"从 5044 往上找一个空闲端口"，但 adb server 本身是常驻进程，占着这个端口，
- * 于是每启动一次 Apknative 就会多一个 adb server（实测一次会话跑出 6 个），
+ * 于是每启动一次 ApkStart 就会多一个 adb server（实测一次会话跑出 6 个），
  * 而且端口老是变，下次启动想接管上次的模拟器时对不上号。
- * 5044 是 Apknative 专用端口（用户自己的 adb 在 5037），直接固定用。
+ * 5044 是 ApkStart 专用端口（用户自己的 adb 在 5037），直接固定用。
  */
 async function freeAdbPort(start = 5044) {
   return Number(process.env.APKSTART_ADB_PORT) || start;
@@ -417,52 +436,51 @@ const RULES = [
     // 与 CPU、内存、镜像都无关（同机换 -gpu software 往往就能过）。
     // 必须排在 GPU_INIT 前面：崩溃日志里通常也带着渲染初始化信息，先判崩溃更准。
     re: /emulator exit 3221225477|exit code 3221225477|0xC0000005|STATUS_ACCESS_VIOLATION/i,
-    title: '渲染后端崩溃（0xC0000005 访问冲突）',
-    hint: '已自动改用更保守的渲染后端重试，并记住这个后端下次不再先试。'
-      + '若反复出现，请更新显卡驱动；或在设置 → 性能与资源里把画质调低、关闭远程桌面/虚拟机显卡直通后再试。',
+    get title() { return t('doctor.rule.ACCESS_VIOLATION.title'); },
+    get hint() { return t('doctor.rule.ACCESS_VIOLATION.hint'); },
   },
   {
     code: 'GPU_INIT',
     // 只匹配「失败」语境：正常日志里也会出现 Vulkan/EGL/ANGLE 字样，不能误判为致命错误
     re: /Failed to initialize GL emulation|Could not initialize (OpenGL|emulated framebuffer)|Failed to create .*GLES|EGL_(BAD|NOT_INITIALIZED|CONTEXT_LOST)|Failed to (load|initialize) .*vulkan|vulkan.*(failed|error)|ANGLE.*(fail|error)/i,
-    title: '显卡渲染后端初始化失败',
-    hint: '已自动切换软件渲染重试。若仍失败，请更新显卡驱动，或关闭远程桌面/虚拟机显卡直通后再试。',
+    get title() { return t('doctor.rule.GPU_INIT.title'); },
+    get hint() { return t('doctor.rule.GPU_INIT.hint'); },
   },
   {
     code: 'GPU_MODE',
     re: /Unknown option|invalid .*-gpu|Unrecognized .*gpu|Unsupported gpu/i,
-    title: '当前运行时不接受该 GPU 模式',
-    hint: '已自动按运行时版本挑选可用的 GPU 模式重试（老版本用 swiftshader_indirect，新版本用 software）。',
+    get title() { return t('doctor.rule.GPU_MODE.title'); },
+    get hint() { return t('doctor.rule.GPU_MODE.hint'); },
   },
   {
     code: 'ACCEL',
     re: /x86_64 emulation currently requires hardware acceleration|acceleration.*not (installed|available|supported)|WHPX.*(not|failed)|AEHD.*(not|failed)|ERROR_ACCESS_DENIED|加速.*不可用/i,
-    title: '硬件加速不可用',
-    hint: '已自动回退软件模拟（首次启动会明显变慢）。想要流畅可用，请在「Windows 功能」勾选「虚拟机平台」，或安装 AEHD 驱动后重启。',
+    get title() { return t('doctor.rule.ACCEL.title'); },
+    get hint() { return t('doctor.rule.ACCEL.hint'); },
   },
   {
     code: 'MEMORY',
     re: /Cannot allocate memory|not enough memory|commit charge|Failed to allocate|out of memory|内存不足/i,
-    title: '内存分配失败',
-    hint: '已自动下调分配给 Android 的内存与核心数。请关闭占内存的程序后重试。',
+    get title() { return t('doctor.rule.MEMORY.title'); },
+    get hint() { return t('doctor.rule.MEMORY.hint'); },
   },
   {
     code: 'PORT_BUSY',
     re: /port.*(in use|busy)|Address already in use|bind.*failed|Failed to (setup|bind) .*console/i,
-    title: '模拟器端口被占用',
-    hint: '已自动换用空闲端口。若反复出现，请退出夜神/MuMu/蓝叠等模拟器，或重启电脑。',
+    get title() { return t('doctor.rule.PORT_BUSY.title'); },
+    get hint() { return t('doctor.rule.PORT_BUSY.hint'); },
   },
   {
     code: 'AVD_LOCK',
     re: /already running|lock file|\.lock|AVD is in use|emulator is running/i,
-    title: '上次运行残留了锁文件',
-    hint: '已自动清理 AVD 锁文件并重新拉起。',
+    get title() { return t('doctor.rule.AVD_LOCK.title'); },
+    get hint() { return t('doctor.rule.AVD_LOCK.hint'); },
   },
   {
     code: 'IMAGE',
     re: /system\.img.*(missing|not found|corrupt)|kernel-ranchu.*(missing|not found)|invalid magic|Failed to open .*\.img|APEX.*(fail|error|loop)|boot loop|verity.*fail/i,
-    title: '系统镜像缺失或损坏 / 与旧用户数据不兼容',
-    hint: '已自动用干净的用户数据重新开机。若仍失败，请在「运行时」里删除镜像后重新下载。',
+    get title() { return t('doctor.rule.IMAGE.title'); },
+    get hint() { return t('doctor.rule.IMAGE.hint'); },
   },
   {
     code: 'DLL',
@@ -472,43 +490,41 @@ const RULES = [
     // VC++ 运行库确实缺失、杀毒隔离了运行时文件，三种都可能。原来一律断言
     // 「杀毒删了 / 缺 VC++」是照退出码静态猜的，会误导用户重装无用。
     // 真实缺哪个 DLL 要看 WER 的 FaultingModuleName；这里如实列为「待定位」。
-    title: '运行时依赖 DLL 加载失败（具体原因待定位）',
-    hint: '常见原因：商店版从只读目录启动子进程的路径限制、VC++ 运行库缺失、杀毒隔离了运行时文件。'
-      + '请打开内置手册 6.8 按步骤定位；不要只凭这一条就重装运行库。',
+    get title() { return t('doctor.rule.DLL.title'); },
+    get hint() { return t('doctor.rule.DLL.hint'); },
   },
   {
     code: 'DISK_FULL',
     re: /No space left|disk full|not enough space|磁盘空间不足/i,
-    title: '磁盘空间不足，无法启动安卓',
-    hint: '请把运行时目录（设置 → 系统集成 → 运行时数据目录）改到空间充足的盘，'
-      + '或在设置里关掉「保留快速启动快照」/ 调小数据分区。安卓数据不会被自动清除。',
+    get title() { return t('doctor.rule.DISK_FULL.title'); },
+    get hint() { return t('doctor.rule.DISK_FULL.hint'); },
   },
   {
     code: 'NON_ASCII',
     re: /Unicode|non-ASCII|路径.*(无效|找不到)|cannot find the path/i,
-    title: '安装路径含中文或特殊字符',
-    hint: '已自动改用 Windows 短路径。若仍失败，请把 Apknative 移到纯英文目录（如 C:\\Apknative）。',
+    get title() { return t('doctor.rule.NON_ASCII.title'); },
+    get hint() { return t('doctor.rule.NON_ASCII.hint'); },
   },
   {
     // 上次被强制结束后 AVD 目录会留下 hardware-qemu.ini.lock / multiinstance.lock，
     // 模拟器一律拒绝启动，报出来的却是容易被误读成 CPU 问题的话。必须排在 CPU 规则前。
     code: 'AVD_LOCK',
     re: /Running multiple emulators with the same AVD|AVD .*is already running|hardware-qemu\.ini\.lock/i,
-    title: '上一次运行没有正常退出，残留了锁文件',
-    hint: 'Apknative 会自动清掉残留锁并重试；若反复出现，请检查是否有别的模拟器正在用同一套运行时。',
+    get title() { return t('doctor.rule.AVD_LOCK_UNCLEAN.title'); },
+    get hint() { return t('doctor.rule.AVD_LOCK_UNCLEAN.hint'); },
   },
   {
     code: 'CPU_FEATURE',
     re: /host doesn't support requested feature|CPUID.*not supported|unsupported CPU|missing.*(AVX|SSE4|xsave)/i,
-    title: 'CPU 缺少运行时要求的指令集',
-    hint: '这类提示在部分老 CPU 上只是警告、仍能开机；若确实起不来，请把「运行时」里的引擎更新到较旧兼容版本，或换一台支持 VT-x/AVX 的电脑。',
+    get title() { return t('doctor.rule.CPU_FEATURE.title'); },
+    get hint() { return t('doctor.rule.CPU_FEATURE.hint'); },
   },
 
   {
     code: 'SNAPSHOT',
     re: /snapshot|Quick Boot|ram\.img|Saving state/i,
-    title: '快速启动快照损坏',
-    hint: '已自动丢弃旧快照走冷启动；下一次正常退出会重新生成快照。',
+    get title() { return t('doctor.rule.SNAPSHOT.title'); },
+    get hint() { return t('doctor.rule.SNAPSHOT.hint'); },
   },
 ];
 
@@ -520,16 +536,19 @@ function diagnose(lines) {
   }
   return {
     code: 'UNKNOWN',
-    title: '运行时未能完成开机',
-    hint: '已自动按多种参数组合重试。可点「导出诊断报告」把日志发给作者定位。',
+    title: t('doctor.unknown.title'),
+    hint: t('doctor.unknown.hint'),
   };
 }
 
 /** 人类可读的一行摘要，放在设置页让高级用户知道自动选了什么 */
 function describeProfile(p) {
-  return `自动：${(p.memoryMB / 1024).toFixed(1)}GB 内存 · ${p.cores} 核 · ${p.gpu} 渲染 · `
-    + `${p.accelOk ? '硬件加速' : '软件模拟'} · ${p.snapshot ? '按需快照' : '冷启动'}`
-    + `${p.lite ? ' · 轻量容器' : ''} · 端口 ${p.port}`;
+  return t('profile.summary', [
+    (p.memoryMB / 1024).toFixed(1), p.cores, p.gpu,
+    p.accelOk ? t('profile.accelerated') : t('m0019'),
+    p.snapshot ? t('profile.snapshot') : t('profile.coldBoot'),
+    p.lite ? t('profile.lite') : '', p.port,
+  ]);
 }
 
 /** 导出诊断报告（纯文本，便于发邮件/贴 issue） */
@@ -539,24 +558,24 @@ function writeReport({ dataDir, profile, logLines = [], extra = {} }) {
   const file = path.join(dir, `diagnostic-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`);
   const d = diagnose(logLines);
   const body = [
-    'Apknative 诊断报告',
-    `生成时间：${new Date().toLocaleString()}`,
+    t('doctor.report.title'),
+    t('doctor.report.generated', [new Date().toLocaleString()]),
     '',
-    '== 本机 ==',
+    t('doctor.report.host'),
     JSON.stringify(hostInfo(), null, 2),
     '',
-    '== 自动配置 ==',
+    t('doctor.report.profile'),
     JSON.stringify(profile || {}, null, 2),
     describeProfile(profile || chooseProfile()),
     '',
-    '== 诊断 ==',
-    `${d.code}：${d.title}`,
+    t('doctor.report.diagnosis'),
+    t('doctor.report.finding', [d.code, d.title]),
     d.hint,
     '',
-    '== 附加信息 ==',
+    t('doctor.report.extra'),
     JSON.stringify(extra, null, 2),
     '',
-    '== 运行时日志（末尾 300 行）==',
+    t('doctor.report.log'),
     ...(Array.isArray(logLines) ? logLines.slice(-300) : String(logLines || '').split('\n')),
   ].join('\n');
   fs.writeFileSync(file, body, 'utf8');
@@ -593,7 +612,7 @@ function vcRedistOk() {
 
 module.exports = {
   hostInfo, freeDiskMB, isAsciiPath, shortPath, lcdFor, liteProfile,
-  versionNumbers, gpuCandidates, detectGpuVendor, chooseProfile, planVariants,
+  versionNumbers, gpuCandidates, detectGpuVendor, gpuVendorOf, chooseProfile, planVariants,
   overridesFromSettings, autoProfile,
   freePortPair, freeAdbPort, snapshotKey, imageIdentity,
   diagnose, describeProfile, writeReport, vcRedistOk,

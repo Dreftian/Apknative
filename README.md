@@ -35,6 +35,20 @@
 └────────────────────────────────────────────────────────────┘
 ```
 
+## Novedades de la versión 1.0.1
+
+Esta versión incorpora ApkStart 0.6.5 y 0.6.6 sobre la base de Apknative 1.0.0, conservando la marca y la interfaz en español, y añade una reparación real de la partición de datos:
+
+- 🛠️ **Arreglo de `/data` que impedía instalar APK**: cuando el sistema cerraba de golpe, el sistema de archivos quedaba marcado con error y `resize2fs` se negaba a ampliarlo; la app lo ignoraba y Android arrancaba con 64 MB. Ahora se ejecuta `e2fsck`, se reintenta la ampliación, se verifica el tamaño real y, si la partición es inservible, se reconstruye.
+- 📦 **Particiones de datos de hasta 1 TB** sin el corte de 3 minutos: el tiempo de `resize2fs` se ajusta al tamaño de la imagen (máximo 30 minutos).
+- 📁 **Migración del directorio de datos** con un clic: copia ajustes, apps, APK e iconos a otra unidad y conserva la carpeta anterior como respaldo.
+- 🔌 **Aviso claro si falta la unidad de datos**: si desconectas el disco extraíble o la unidad de red, la app explica que tus datos siguen ahí en lugar de fingir que se borraron.
+- 🔒 **Root con Magisk (experimental)**: arranca con tu propio `ramdisk.img` parcheado; Apknative no descarga ni modifica archivos de Magisk.
+- 📱 **Correcciones de traspaso de equipo**: orientación tras el segundo arranque, guardado de ajustes con OneDrive o antivirus y comprobación de versiones preliminares.
+- 🧭 **Manual más preciso**: los fallos de arranque por tiempo de espera ya no se confunden con falta de aceleración por hardware.
+
+> La versión 1.0.0 sigue disponible; 1.0.1 es la actualización recomendada para quien haya visto «no se instala ningún APK» o haya tenido que reparar el AVD a mano.
+
 ## Novedades de la versión 1.0.0
 
 Esta versión reúne todo el trabajo de ApkStart 0.5.9 → 0.6.4 sobre la base de Apknative, conservando la marca y la interfaz en español:
@@ -62,10 +76,10 @@ Descarga la versión más reciente desde GitHub Releases:
 
 | Modalidad | Archivo | Cuándo elegirlo |
 |---|---|---|
-| **Instalador completo** | `Apknative-1.0.0-Setup.exe` (~1.4 GB) | Instalación guiada con accesos directos en el Escritorio y el Menú Inicio, desinstalador y **runtime Android incluido**: funciona sin conexión desde el primer inicio. |
-| **Portable ligero** | `Apknative-v1.0.0-win64-portable.zip` (~100 MB) | Solo quieres probar: se descomprime y se ejecuta; en el primer inicio descarga el runtime (emulador + imagen del sistema) bajo demanda. |
-| **Runtime completo** | `Apknative-runtime-v1.0.0.zip` (~1.4 GB) | Ya tienes el portable ligero y prefieres descargar el runtime una sola vez para usarlo sin conexión. |
-| **Actualización incremental** | `Apknative-v1.0.0-manifest.json` + `Apknative-v1.0.0-app.zip` | Solo para la actualización automática dentro de la app: descarga únicamente el código cuando el runtime ya está instalado. |
+| **Instalador completo** | `Apknative-1.0.1-Setup.exe` (~1.4 GB) | Instalación guiada con accesos directos en el Escritorio y el Menú Inicio, desinstalador y **runtime Android incluido**: funciona sin conexión desde el primer inicio. |
+| **Portable ligero** | `Apknative-v1.0.1-win64-portable.zip` (~100 MB) | Solo quieres probar: se descomprime y se ejecuta; en el primer inicio descarga el runtime (emulador + imagen del sistema) bajo demanda. |
+| **Runtime completo** | `Apknative-runtime-v1.0.1.zip` (~1.4 GB) | Ya tienes el portable ligero y prefieres descargar el runtime una sola vez para usarlo sin conexión. |
+| **Actualización incremental** | `Apknative-v1.0.1-manifest.json` + `Apknative-v1.0.1-app.zip` | Solo para la actualización automática dentro de la app: descarga únicamente el código cuando el runtime ya está instalado. |
 
 > Todos los ejecutables incluyen **icono de marca y metadatos de versión** (`ProductName = Apknative`).
 > Para empaquetar desde el código fuente: `npm run pack` (portable ligero) / `npm run build:exe` (instalador con runtime).

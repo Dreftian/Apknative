@@ -1,7 +1,7 @@
 'use strict';
 /**
  * adb 客户端封装
- * 只做 apknative 需要的那部分：安装 / 启动 / 停止 / 卸载 / 文件同步 / 截图
+ * 只做 apkstart 需要的那部分：安装 / 启动 / 停止 / 卸载 / 文件同步 / 截图
  */
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
+const { t } = require('./i18n');
 const { autoRotateSetting } = require('./orientation');
 
 /**
@@ -55,69 +56,57 @@ function friendlyInstallError(raw) {
   const code = /INSTALL_[A-Z_]+/.exec(raw);
   const tag = code ? code[0] : '';
   const table = {
-    INSTALL_FAILED_NO_MATCHING_ABIS:
-      '安装失败：这个应用只提供 ARM 原生库（多数国产应用如此），'
-      + '当前系统镜像没有 ARM 转译层。Apknative 会自动切换到内置新版翻译层的兼容镜像并重试。',
-    INSTALL_FAILED_OLDER_SDK:
-      '安装失败：应用要求的 Android 版本高于当前运行时（需更高系统镜像）。',
-    INSTALL_PARSE_FAILED_NO_CERTIFICATES:
-      '安装失败：APK 没有有效签名，无法安装。',
-    INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES:
-      '安装失败：与已安装版本签名不一致，请先卸载旧版再装。',
-    INSTALL_FAILED_VERSION_DOWNGRADE:
-      '安装失败：设备上已安装更高版本，不能降级覆盖。',
-    INSTALL_FAILED_INSUFFICIENT_STORAGE:
-      '安装失败：运行时磁盘空间不足，请清理后重试。',
-    INSTALL_FAILED_INVALID_APK:
-      '安装失败：APK 文件损坏或不完整（可能下载未完成），请重新获取。',
-    INSTALL_FAILED_INVALID_URI: '安装失败：APK 路径含特殊字符，请把文件移到纯英文路径后重试。',
-    INSTALL_FAILED_ALREADY_EXISTS: '安装失败：已存在同名应用且签名不同，请先卸载。',
-    INSTALL_FAILED_UPDATE_INCOMPATIBLE: '安装失败：与已安装版本签名不一致，请先卸载旧版。',
-    INSTALL_FAILED_DEPRECATED_SDK_VERSION:
-      '安装失败：这是面向很老 Android 版本的应用（targetSdk 过低），Android 14 默认禁止安装。'
-      + 'Apknative 会自动用官方绕过参数重试。',
-    INSTALL_FAILED_TEST_ONLY: '安装失败：这是仅供测试的应用包，已自动加上测试包参数重试。',
-    INSTALL_FAILED_MISSING_SHARED_LIBRARY: '安装失败：应用依赖的设备特性（如特定厂商库）在当前运行时不存在。',
-    INSTALL_FAILED_USER_RESTRICTION: '安装失败：系统限制了安装，请重启运行时后重试。',
-    INSTALL_FAILED_CONFLICTING_PROVIDER: '安装失败：与已有应用的 ContentProvider 冲突，请卸载冲突应用。',
-    INSTALL_FAILED_INTERNAL_ERROR: '安装失败：系统内部错误（常见于存储空间不足或开机未完成），请重启运行时后重试。',
+    INSTALL_FAILED_NO_MATCHING_ABIS: t('adb.install.INSTALL_FAILED_NO_MATCHING_ABIS'),
+    INSTALL_FAILED_OLDER_SDK: t('adb.install.INSTALL_FAILED_OLDER_SDK'),
+    INSTALL_PARSE_FAILED_NO_CERTIFICATES: t('adb.install.INSTALL_PARSE_FAILED_NO_CERTIFICATES'),
+    INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES: t('adb.install.INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES'),
+    INSTALL_FAILED_VERSION_DOWNGRADE: t('adb.install.INSTALL_FAILED_VERSION_DOWNGRADE'),
+    INSTALL_FAILED_INSUFFICIENT_STORAGE: t('adb.install.INSTALL_FAILED_INSUFFICIENT_STORAGE'),
+    INSTALL_FAILED_INVALID_APK: t('adb.install.INSTALL_FAILED_INVALID_APK'),
+    INSTALL_FAILED_INVALID_URI: t('adb.install.INSTALL_FAILED_INVALID_URI'),
+    INSTALL_FAILED_ALREADY_EXISTS: t('adb.install.INSTALL_FAILED_ALREADY_EXISTS'),
+    INSTALL_FAILED_UPDATE_INCOMPATIBLE: t('adb.install.INSTALL_FAILED_UPDATE_INCOMPATIBLE'),
+    INSTALL_FAILED_DEPRECATED_SDK_VERSION: t('adb.install.INSTALL_FAILED_DEPRECATED_SDK_VERSION'),
+    INSTALL_FAILED_TEST_ONLY: t('adb.install.INSTALL_FAILED_TEST_ONLY'),
+    INSTALL_FAILED_MISSING_SHARED_LIBRARY: t('adb.install.INSTALL_FAILED_MISSING_SHARED_LIBRARY'),
+    INSTALL_FAILED_USER_RESTRICTION: t('adb.install.INSTALL_FAILED_USER_RESTRICTION'),
+    INSTALL_FAILED_CONFLICTING_PROVIDER: t('adb.install.INSTALL_FAILED_CONFLICTING_PROVIDER'),
+    INSTALL_FAILED_INTERNAL_ERROR: t('adb.install.INSTALL_FAILED_INTERNAL_ERROR'),
   };
   const msg = table[tag];
-  return msg ? `${msg}（${tag}）` : `安装失败：${raw}`;
+  return msg ? t('adb.install.withTag', [msg, tag]) : t('adb.install.failedRaw', [raw]);
 }
 
 /**
  * 反模拟 / 安全校验关键词：应用主动检测到模拟器或转译环境后退出。
  * 这类是应用自身的限制（校验传感器、基带、SafetyNet/Play Integrity 等），
- * 不是 Apknative 的故障，也不要谎称「切换镜像就能解决」——0.6.3 只有一份带
+ * 不是 ApkStart 的故障，也不要谎称「切换镜像就能解决」——0.6.3 只有一份带
  * 翻译层的通用镜像，没有第二套可切。必须在文案里如实说清并指向手册 6.3。
  */
 const ANTI_EMULATOR_RE = /anti[-_ ]?emulat|emulator.?detect|检测到.{0,6}(模拟|虚拟|调试)|反模拟|反仿真|反调试|anti[-_ ]?debug|safetynet|play.?integrity|cts.?profile|hook.?detect/i;
 
 /** 把启动后的崩溃日志翻译成能看懂的原因 */
 function friendlyLaunchError(raw, pkg) {
-  const t = String(raw || '');
-  if (ANTI_EMULATOR_RE.test(t)) {
-    return `${pkg || '应用'} 检测到模拟器 / 转译环境后主动退出（反模拟、反调试或安全校验），`
-      + '属于应用自身限制，不是故障；Apknative 无法绕过，详见内置手册 6.3。';
+  const text = String(raw || '');
+  const name = pkg || t('adb.launch.appName');
+  if (ANTI_EMULATOR_RE.test(text)) {
+    return t('adb.launch.antiEmulator', [name]);
   }
-  if (/DoBadTrampoline|libndk_translation|houdini|SIGABRT.*arm/i.test(t)) {
-    return `${pkg || '应用'} 启动后崩溃：应用与 ARM 翻译层不兼容`
-      + '（常见于反调试 / 反模拟检测或 native hook 冲突）。'
-      + '若运行时尚未启用兼容镜像会自动切换重试一次；已启用仍崩溃则属于应用兼容性限制，'
-      + '不是故障，详见内置手册 6.3。';
+  if (/DoBadTrampoline|libndk_translation|houdini|SIGABRT.*arm/i.test(text)) {
+    return t('adb.launch.translationCrash', [name]);
   }
-  if (/UnsatisfiedLinkError|dlopen failed|couldn't find "lib|\.so.*not found/i.test(t)) {
-    return `${pkg || '应用'} 启动后崩溃：缺少设备原生库（应用可能只提供 ARM 版本）。`
-      + '若运行时尚未启用 ARM 翻译层会自动切换兼容镜像重试；已启用仍崩溃多为应用限制，详见内置手册 6.3。';
+  if (/UnsatisfiedLinkError|dlopen failed|couldn't find "lib|\.so.*not found/i.test(text)) {
+    return t('adb.launch.missingNativeLib', [name]);
   }
-  if (/ClassNotFoundException|NoClassDefFoundError|AndroidRuntime/i.test(t)) {
-    return `${pkg || '应用'} 启动即崩溃（应用内部异常，可能与模拟器环境或缺少 Google 服务有关）。`;
+  if (/ClassNotFoundException|NoClassDefFoundError|AndroidRuntime/i.test(text)) {
+    return t('adb.launch.appException', [name]);
   }
-  if (/java\.lang\.SecurityException|Permission Denial/i.test(t)) {
-    return `${pkg || '应用'} 启动失败：系统拒绝了启动请求（权限或签名问题）。`;
+  if (/java\.lang\.SecurityException|Permission Denial/i.test(text)) {
+    return t('adb.launch.denied', [name]);
   }
-  return `${pkg || '应用'} 未能启动${t ? `：${t.slice(0, 240)}` : '（进程未存活）'}`;
+  return text
+    ? t('adb.launch.failedWithLog', [name, text.slice(0, 240)])
+    : t('adb.launch.failedNoProcess', [name]);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -162,7 +151,7 @@ const LAUNCHER_CACHE = new Map();
 function stageApk(apkPath) {
   const p = String(apkPath || '');
   if (/^[\x20-\x7e]*$/.test(p) && p.length < 200) return { path: p, staged: false };
-  const dir = path.join(os.tmpdir(), 'apknative-install');
+  const dir = path.join(os.tmpdir(), 'apkstart-install');
   fs.mkdirSync(dir, { recursive: true });
   const name = `${crypto.createHash('sha1').update(p).digest('hex').slice(0, 12)}.apk`;
   const target = path.join(dir, name);
@@ -238,6 +227,61 @@ function parseStatList(text) {
   return rows;
 }
 
+/**
+ * Android locale 骨架归一化。
+ *
+ * 0.6.5 的 bug 是把目标语言写进首选列表后，
+ * 又拿 `settings get system system_locales` 当成「界面语言已生效」。
+ * 实际上那只是**首选语言列表**，界面语言看的是 `persist.sys.locale` /
+ * ActivityManager 的当前 configuration。这里统一归一，避免再把
+ * `zh-Hans-CN,en-US` 与 `zh-TW` 混为一谈。
+ */
+function normalizeGuestLocale(value) {
+  const s = String(value || '').trim().replace(/_/g, '-');
+  if (!s || /^(off|false|auto)$/i.test(s)) return '';
+  const lower = s.toLowerCase();
+  if (lower === 'zh' || lower.startsWith('zh-')) {
+    if (/hant|tw|hk|mo/.test(lower)) return 'zh-Hant';
+    return 'zh-Hans';
+  }
+  const first = lower.split('-')[0];
+  return first ? first.charAt(0).toUpperCase() + first.slice(1) : '';
+}
+
+/** want/got 是否表示同一种界面语言；只写语言时接受任意地区，写了脚本/地区后不再放宽。 */
+function guestLocaleMatches(want, got) {
+  const w = normalizeGuestLocale(want);
+  const g = normalizeGuestLocale(got);
+  if (!w || !g) return false;
+  if (w === g) return true;
+  if (!w.includes('-') || !g.includes('-')) {
+    return w.split('-')[0].toLowerCase() === g.split('-')[0].toLowerCase();
+  }
+  return false;
+}
+
+/** `settings get system system_locales` 返回的是逗号分隔列表，只有第一项代表首选语言。 */
+function parseSystemLocales(text) {
+  const s = String(text || '').trim();
+  if (!s || /^(null|none|unknown)$/i.test(s)) return '';
+  return s.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+}
+
+/** 从 `cmd activity get-config` / `dumpsys activity locales` 里取当前 locale。 */
+function parseConfigLocale(text) {
+  const s = String(text || '');
+  const patterns = [
+    /(?:^|\n)[ \t]*locale\s*[=:]\s*([A-Za-z][A-Za-z0-9_-]*)/i,
+    /\blocale\s*[=:]\s*([A-Za-z][A-Za-z0-9_-]*)/i,
+    /(?:^|\n)[ \t]*(?:current|default)\s*:\s*([A-Za-z][A-Za-z0-9_-]*)/i,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(s);
+    if (m) return m[1].trim();
+  }
+  return '';
+}
+
 class AdbClient {
   constructor({ adbPath, serial }) {
     this.adbPath = adbPath || 'adb';
@@ -296,7 +340,7 @@ class AdbClient {
           // adb install 的失败原因写在 stdout 且退出码非 0；
           // 旧版只看 stderr，导致用户永远只看到一句空泛的「失败」。
           const text = [stdout, stderr, err.message].filter(Boolean).join('\n').trim();
-          const e = new AdbError(`adb ${finalArgs.join(' ')} 失败: ${text}`, stderr, err.code);
+          const e = new AdbError(t('adb.exec.failed', [finalArgs.join(' '), text]), stderr, err.code);
           e.stdout = stdout;
           e.raw = text;
           return reject(e);
@@ -466,7 +510,7 @@ class AdbClient {
    *  - NO_MATCHING_ABIS 抛带 code 的错误，交给上层自动切换兼容镜像。
    */
   async install(apkPath) {
-    if (!fs.existsSync(apkPath)) throw new Error(`APK 不存在: ${apkPath}`);
+    if (!fs.existsSync(apkPath)) throw new Error(t('adb.install.missingApk', [apkPath]));
     const staged = stageApk(apkPath);
     const file = staged.path;
     const variants = [
@@ -517,7 +561,7 @@ class AdbClient {
           // 没拿到明确错误码：最后一种写法再试
         }
       }
-      const err = new Error(friendlyInstallError(last || '安装失败，未获得明确原因'));
+      const err = new Error(friendlyInstallError(last || t('adb.install.noReason')));
       err.code = (/INSTALL_[A-Z_]+/.exec(last) || [])[0] || 'INSTALL_UNKNOWN';
       err.raw = last;
       throw err;
@@ -528,7 +572,7 @@ class AdbClient {
 
   /** 拆分 APK（.apks / .xapk 解出来的多个分片）走 install-multiple */
   async installMultiple(apkPaths) {
-    if (!apkPaths || !apkPaths.length) throw new Error('没有可安装的分片 APK');
+    if (!apkPaths || !apkPaths.length) throw new Error(t('adb.install.noSplits'));
     const staged = apkPaths.map((p) => stageApk(p));
     const files = staged.map((s) => s.path);
     const totalBytes = staged.reduce((n, s) => n + (fs.existsSync(s.path) ? fs.statSync(s.path).size : 0), 0);
@@ -551,7 +595,7 @@ class AdbClient {
           throw new Error(friendlyInstallError(raw));
         }
       }
-      throw new Error('拆分 APK 安装失败');
+      throw new Error(t('adb.install.splitFailed'));
     } finally {
       staged.forEach((s) => unstage(s.staged ? s.path : null));
     }
@@ -680,7 +724,7 @@ class AdbClient {
       // eslint-disable-next-line no-await-in-loop
       const alive = await this.waitAppAlive(pkg, 6000);
       if (alive.ok) return out;
-      if (alive.uncertain) return `${out}\n（应用仍在加载中）`;
+      if (alive.uncertain) return `${out}\n${t('adb.launch.stillLoading')}`;
       lastError = alive.crash || lastError;
       // 崩溃日志明确指向 ARM 翻译层时不再重试，直接交给上层切换兼容镜像
       if (/DoBadTrampoline|libndk_translation|UnsatisfiedLinkError|dlopen failed/i.test(alive.crash || '')) {
@@ -838,7 +882,7 @@ class AdbClient {
 
   /** 导出应用数据（Windows/调试版可用 run-as；否则走 adb backup 兜底） */
   async exportAppData(pkg, localTarPath) {
-    const remote = `/sdcard/apknative-tmp-${pkg}.tar`;
+    const remote = `/sdcard/apkstart-tmp-${pkg}.tar`;
     const cmd = `run-as ${pkg} tar -cf ${remote} . 2>/dev/null || (cd /data/data/${pkg} && tar -cf ${remote} .)`;
     await this.shell(cmd);
     await this.pull(remote, localTarPath);
@@ -1142,20 +1186,54 @@ class AdbClient {
   }
 
   /**
-   * 保证系统语言是简体中文。
-   * persist.sys.locale 是 SELinux 保护的只读属性，运行时改不了（会报
-   * "Failed to set property"），真正生效靠 emulator 启动时的 -prop 注入。
-   * 这里做的是能做的部分：把应用级 locale 和时区设好，让界面立刻中文、时间正确。
+   * 补齐与系统语言相关的「可写」设置：时区和 24 小时制。
+   *
+   * 这里**故意不再写首选语言列表**：
+   * 0.6.5 就是因为把目标语言写进去后又被 `_ensureSystemLocale()` 读回来，
+   * 误判成「界面语言已生效」，导致冷启动重试永远走不到（issue #162）。
+   * 系统界面语言只能靠 emulator 的 `-change-locale` 或用户在安卓设置里
+   * 手动把目标语言拖到第一位；普通 adb shell 改不了 persist.sys.locale。
    */
-  async ensureChineseLocale(locale = 'zh-CN') {
-    const cmds = [
-      'settings put system system_locales ' + locale,
-      'setprop persist.sys.timezone Asia/Shanghai',
-      // 24 小时制 + 中文常见的日期格式
-      'settings put system time_12_24 24',
-    ];
+  async ensureLocaleExtras(locale = 'zh-CN') {
+    const want = normalizeGuestLocale(locale);
+    const cmds = ['settings put system time_12_24 24'];
+    if (!want || want.startsWith('zh')) {
+      cmds.unshift('setprop persist.sys.timezone Asia/Shanghai');
+    }
     await this.shell(cmds.join(' ; '), { timeout: 12000 }).catch(() => '');
     return true;
+  }
+
+  /** 兼容旧调用名；语义改为「只补可写设置」，不再污染 locale 检测。 */
+  async ensureChineseLocale(locale = 'zh-CN') {
+    return this.ensureLocaleExtras(locale);
+  }
+
+  /**
+   * 读取**当前真正生效**的安卓系统语言。
+   *
+   * 优先级：persist.sys.locale（系统语言设置页写出来的值）>
+   * ActivityManager 当前 configuration > 首选语言列表（仅作诊断，不判定生效）。
+   * 只读不改，避免再次制造「写进去 = 生效」的假象。
+   */
+  async activeLocale() {
+    const [propRaw, preferredRaw, configRaw] = await Promise.all([
+      this.shell('getprop persist.sys.locale', { timeout: 6000 }).catch(() => ''),
+      this.shell('settings get system system_locales', { timeout: 6000 }).catch(() => ''),
+      this.shell('cmd activity get-config', { timeout: 6000 }).catch(() => ''),
+    ]);
+    let config = parseConfigLocale(configRaw);
+    let source = config ? 'config' : '';
+    if (!config) {
+      const dump = await this.shell('dumpsys activity locales', { timeout: 8000 }).catch(() => '');
+      config = parseConfigLocale(dump);
+      if (config) source = 'dumpsys';
+    }
+    const prop = String(propRaw || '').trim();
+    const preferred = parseSystemLocales(preferredRaw);
+    if (!source && prop) source = 'prop';
+    if (!source && preferred) source = 'preferred';
+    return { prop, preferred, config, effective: prop || config || '', source };
   }
 
   /** 当前逻辑分辨率（横屏切换后窗口要按它算宽高比） */
@@ -1202,4 +1280,5 @@ class AdbClient {
 module.exports = {
   AdbClient, AdbError, parseStatList, friendlyInstallError, friendlyLaunchError,
   componentArg, parseResolvedActivity, parseDeviceState, isUnauthorizedError, parsePmPaths,
+  normalizeGuestLocale, guestLocaleMatches, parseSystemLocales, parseConfigLocale,
 };

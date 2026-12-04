@@ -18,6 +18,8 @@ const { Provisioner } = require('./provision');
 const doctor = require('./doctor');
 const drivers = require('./drivers');
 const userdata = require('./userdata');
+const magisk = require('./magisk');
+const { t } = require('./i18n');
 
 // AVD / 快照名沿用 apkstart：老用户的数据目录里已经有 apkstart.avd，
 // 改名会让他们丢掉已装应用与快照，必须重建整个 Android 用户数据。
@@ -37,16 +39,16 @@ function describeExitCode(code) {
   // 不能当成 0 报「正常退出」，但也谈不上异常，返回空串让调用方原样显示。
   if (code == null) return '';
   switch (Number(code)) {
-    case 0: return '正常退出';
-    case 1: return '启动参数或环境错误';
-    case 3221225477: return '0xC0000005 访问冲突，渲染后端崩溃';
-    case 3221225725: return '0xC00000FD 栈溢出';
+    case 0: return t('emulator.exit.normal');
+    case 1: return t('emulator.exit.badArgs');
+    case 3221225477: return t('emulator.exit.accessViolation');
+    case 3221225725: return t('emulator.exit.stackOverflow');
     // 0xC0000135 只说明「某个依赖 DLL 没加载成功」，不能据此断定是 VC++ 没装
     // 或杀毒删文件：商店版从 WindowsApps 只读目录拉起子进程时同样会报这个码。
     // 具体是哪个 DLL，要看 WER 的 FaultingModuleName，别在 UI 上替用户下结论。
-    case 3221225781: return '0xC0000135 依赖 DLL 加载失败（原因待查，见内置手册 6.8）';
-    case 3221225506: return '0xC0000022 拒绝访问（驱动或权限问题）';
-    case 3221225595: return '0xC000007B 镜像位数不匹配或 DLL 损坏';
+    case 3221225781: return t('emulator.exit.dllLoad');
+    case 3221225506: return t('emulator.exit.accessDenied');
+    case 3221225595: return t('emulator.exit.badImage');
     default: return '';
   }
 }
@@ -183,8 +185,29 @@ class EmulatorEngine {
    * emulator 会尝试加载、失败（日志 "does not have the requested snapshot"）再回退冷启动，
    * 白等几秒。这里按文件大小校验，顺手清掉空壳和旧版遗留的 default_boot（单个 3GB）。
    */
+  _snapshotPath() {
+    return path.join(this.provisioner.paths().avdHome, `${AVD_NAME}.avd`, 'snapshots', SNAPSHOT_NAME);
+  }
+
+  /** snapshot.pb 的指纹；保存前后对比它才能确认「这次真的写盘了」（issue #162 附带项）。 */
+  _snapshotStamp() {
+    try {
+      const st = fs.statSync(path.join(this._snapshotPath(), 'snapshot.pb'));
+      return { mtimeMs: st.mtimeMs, size: st.size };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _snapshotUpdated(before) {
+    const after = this._snapshotStamp();
+    if (!after || after.size <= 1024) return false;
+    if (!before || !before.size) return true;
+    return after.mtimeMs > before.mtimeMs || after.size !== before.size;
+  }
+
   hasSnapshot() {
-    const base = path.join(this.provisioner.paths().avdHome, `${AVD_NAME}.avd`, 'snapshots', SNAPSHOT_NAME);
+    const base = this._snapshotPath();
     const size = (p) => { try { return fs.statSync(p).size; } catch (_) { return 0; } };
     const pb = size(path.join(base, 'snapshot.pb'));
     // 新版 emulator（37.x）写的是 ram.bin，老版本写 ram.img。
@@ -287,7 +310,7 @@ class EmulatorEngine {
       this.clearLocks(avdDir);
       return 0;
     }
-    onLog(`清理 ${pids.size} 个残留模拟器进程`);
+    onLog(t('emulator.cleanup.leftover', [pids.size]));
     await Promise.all([...pids].map((pid) => new Promise((r) => {
       execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => r());
     })));
@@ -446,9 +469,13 @@ class EmulatorEngine {
 
     // 配置指纹变化 → 旧 quickboot 快照必然加载失败或产生黑屏，主动作废。
     // 注意：这里只作废**快照**，绝不能顺手 -wipe-data —— 用户数据里是已装的应用和存档。
+    // Magisk ramdisk 变了 → 旧快照里是上一份 ramdisk 的内存状态，必须作废重冷启动。
+    const magiskInfo = magisk.ramdiskInfo();
+    const magiskKey = magiskInfo.enabled && magiskInfo.ok
+      ? `magisk:${path.basename(magiskInfo.path)}:${magiskInfo.size}:${magiskInfo.kind}` : '';
     const key = `${doctor.snapshotKey({
       dataMB, emulatorVersion: this._emuVersion || '', api, tag,
-    }, choice.dir)}|${screen.w}x${screen.h}@${screen.dpi}`;
+    }, choice.dir)}|${screen.w}x${screen.h}@${screen.dpi}|${magiskKey}`;
     const keyFile = path.join(avdDir, 'snapshot.key');
     let prevKey = '';
     try { prevKey = fs.readFileSync(keyFile, 'utf8').trim(); } catch (_) { /* 首次 */ }
@@ -628,18 +655,30 @@ class EmulatorEngine {
     const r = spawnSync(exe, [op, '-f', 'raw', ...rest], {
       cwd: path.dirname(exe), windowsHide: true, encoding: 'utf8',
     });
-    if (r.status !== 0) throw new Error(`qemu-img ${op} 失败: ${(r.stderr || '').trim() || r.status}`);
+    if (r.status !== 0) throw new Error(t('emulator.qemuImgFailed', [op, (r.stderr || '').trim() || r.status]));
   }
 
   /** emulator 自带 resize2fs.exe（cygwin 版，必须在 bin64 目录下跑才能找到 DLL） */
   _resize2fs(img) {
     const bin = path.join(path.dirname(this.locate().emulatorExe), 'bin64');
     const exe = path.join(bin, 'resize2fs.exe');
-    if (!fs.existsSync(exe)) throw new Error('缺少 resize2fs.exe');
+    if (!fs.existsSync(exe)) throw new Error(t('emulator.resize2fsMissing'));
+    // 超时按镜像大小给。以前固定 180s：分区设到 256GB/1TB 时，机械盘上的
+    // resize2fs 要跑十几分钟，被 spawnSync 中途 kill 掉，留下「文件撑到 1TB、
+    // 文件系统还是 8GB」的半成品 —— 用户看到的就是「设了 1TB 还是装不下」。
+    let sizeMB = 0;
+    try { sizeMB = fs.statSync(img).size / 1048576; } catch (_) { /* 取不到就按默认 */ }
+    // 大约 1 秒 / 60MB，下限 3 分钟，上限 30 分钟
+    const timeout = Math.max(180000, Math.min(1800000, Math.round(sizeMB * 1000 / 60)));
     const r = spawnSync(exe, [img], {
-      cwd: bin, windowsHide: true, encoding: 'utf8', timeout: 180000,
+      cwd: bin, windowsHide: true, encoding: 'utf8', timeout,
     });
-    if (r.status !== 0) throw new Error(`resize2fs 失败: ${(r.stderr || '').trim() || r.status}`);
+    if (r.status !== 0) {
+      // 超时的 stderr 是空的、status 是 null，直接把 "null" 抛给用户毫无信息量
+      const why = r.error ? r.error.message
+        : ((r.stderr || '').trim() || `exit ${r.status}`);
+      throw new Error(t('emulator.resize2fsFailed', [why]));
+    }
   }
 
   /**
@@ -806,6 +845,9 @@ class EmulatorEngine {
     } else {
       args.push('-no-snapshot');
     }
+    // Magisk：加载用户自备的、已修补的 ramdisk.img（issue #128/#155）。
+    // 只有「显式开启 + ramdisk 有效」才注入；失效时保持静默，绝不让用户开不了机。
+    args.push(...magisk.launchArgs());
     if (wipe) args.push('-wipe-data');
     if (accel === 'off') args.push('-accel', 'off');
     // 驱动声明的其它参数：-gpu / -accel 已经由上面的 gpu/accel 统一处理，这里跳过，
@@ -820,6 +862,8 @@ class EmulatorEngine {
 
   /** 拉起单个进程（不做开机等待，开机等待在 start() 的 probe 循环里） */
   spawnOnce(plan, { headless, onLog, logFile }) {
+    // 本进程要自己拉机器了：之前「接管」的标记作废，避免 isAlive() 把旧端口当成本机
+    this._adopted = null;
     const loc = this.locate();
     const env = this.env(loc.root, plan);
     const args = this.buildArgs({
@@ -865,7 +909,7 @@ class EmulatorEngine {
       this.log(`emulator exit ${code}${meaning ? `（${meaning}）` : ''}`);
       this._logWrite(logFile, `emulator exit ${code}${meaning ? `（${meaning}）` : ''}\n`);
       this.proc = null;
-      onLog(`运行时已退出（code=${code}${meaning ? `，${meaning}` : ''}）`);
+      onLog(meaning ? t('emulator.exitedWithMeaning', [code, meaning]) : t('emulator.exited', [code]));
     });
     proc.on('error', (e) => {
       this.log(`spawn error: ${e.message}`);
@@ -937,8 +981,7 @@ class EmulatorEngine {
         ok: false,
         needsReset: true,
         fsGB: this.dataInfo().fsGB,
-        error: `安卓正在用快速启动的差量盘，就地扩容改不到它（目标 ${wantGB} GB）。`
-          + '需要「重置安卓数据」后按新容量重建 /data —— 已装应用和存档会被清空，请先确认。',
+        error: t('emulator.resize.overlay', [wantGB]),
       };
     }
     const r = this.ensureDataPartition(dir, dataMB);
@@ -952,8 +995,7 @@ class EmulatorEngine {
         ok: false,
         ...r,
         fsGB: Number((fsAfter / 1073741824).toFixed(1)),
-        error: `镜像已扩到 ${wantGB} GB，但文件系统只到 ${(fsAfter / 1073741824).toFixed(1)} GB（resize2fs 没成功）。`
-          + '可以再点一次「立即扩容」，或清理磁盘后重试。',
+        error: t('emulator.resize.fsShort', [wantGB, (fsAfter / 1073741824).toFixed(1)]),
       };
     }
     return r;
@@ -1268,15 +1310,15 @@ class EmulatorEngine {
       if (await this._consoleAlive()) {
         return { ok: true, reused: true, serial: this.serial, port: this.port };
       }
-      onLog('上一次的模拟器已经退出，重新开机…');
+      onLog(t('emulator.start.relaunch'));
       this.proc = null;
     }
 
     const loc = this.locate();
-    if (!loc.emulatorExe) throw new Error('未安装运行时引擎，请先在「运行时」页完成部署');
+    if (!loc.emulatorExe) throw new Error(t('emulator.start.noEngine'));
     const choice = this.imageChoice();
     if (choice.compat ? !this.provisioner.playImageInfo().ok : !this.provisioner.systemImageInfo().ok) {
-      throw new Error('系统镜像未就绪，请先在「运行时」页下载 Android 系统镜像');
+      throw new Error(t('emulator.start.noImage'));
     }
 
     const s = this.settings;
@@ -1289,16 +1331,13 @@ class EmulatorEngine {
     const diskMB = doctor.freeDiskMB(loc.root);
     const needMB = 2500;
     if (avdFreeMB && avdFreeMB < needMB) {
-      const msg = `磁盘空间不足：安卓数据目录（${avdHome}）所在磁盘只剩 ${(avdFreeMB / 1024).toFixed(1)} GB，`
-        + `运行时至少要 ${(needMB / 1024).toFixed(1)} GB 可用。请在「设置 → 系统集成 → 安卓数据目录」`
-        + '把它改到空间充足的盘（例如 D:），或先清理磁盘。你的应用与存档不会被自动删除。';
+      const msg = t('emulator.start.diskLowAvd', [avdHome, (avdFreeMB / 1024).toFixed(1), (needMB / 1024).toFixed(1)]);
       this.log(msg);
       onLog(msg);
       return { ok: false, error: msg, needsSpace: true, attempts: [] };
     }
     if (diskMB && diskMB < 300) {
-      const msg = `运行时目录（${loc.root}）所在磁盘只剩 ${(diskMB / 1024).toFixed(1)} GB，`
-        + '连日志和临时文件都写不下。请清理磁盘，或把「运行时数据目录」也换到别的盘。';
+      const msg = t('emulator.start.diskLowRuntime', [loc.root, (diskMB / 1024).toFixed(1)]);
       this.log(msg);
       onLog(msg);
       return { ok: false, error: msg, needsSpace: true, attempts: [] };
@@ -1328,16 +1367,16 @@ class EmulatorEngine {
       drv = this._resolveDrivers({ accel: accelInfo, emulatorVersion: emuVersion });
     } catch (e) {
       this.log(`驱动加载失败：${e.message}`);
-      onLog(`驱动加载失败（已忽略，按默认参数启动）：${e.message}`);
+      onLog(t('emulator.drivers.loadFailed', [e.message]));
     }
     if (drv.applied.length) {
-      onLog(`已应用驱动：${drv.applied.map((d) => `${d.name} v${d.version}`).join('、')}`);
+      onLog(t('emulator.drivers.applied', [drv.applied.map((d) => `${d.name} v${d.version}`).join(t('list.sepComma'))]));
       for (const n of (this._driverEffect.notes || []).slice(0, 4)) onLog(`· ${n}`);
     } else {
-      onLog('未匹配到任何驱动，按默认参数启动');
+      onLog(t('emulator.drivers.none'));
     }
     if (drv.errors && drv.errors.length) {
-      onLog(`有 ${drv.errors.length} 个驱动文件没加载成功（设置 → 驱动 里能看到原因）`);
+      onLog(t('emulator.drivers.errors', [drv.errors.length]));
     }
 
     // 与设置页 / 诊断报告共用同一个入口，保证「显示的」就是「实跑的」
@@ -1353,11 +1392,11 @@ class EmulatorEngine {
       const gpuFixed = drivers.gpuModeToArg(this._driverEffect.gpuMode);
       if (gpuFixed) {
         variants = variants.map((v) => ({ ...v, gpu: gpuFixed }));
-        onLog(`驱动把渲染后端固定为 ${gpuFixed}`);
+        onLog(t('emulator.drivers.gpuFixed', [gpuFixed]));
       }
       if (this._driverEffect.forceTcg) {
-        variants = variants.map((v) => ({ ...v, accel: 'off', label: `${v.gpu} / 驱动要求软件模拟` }));
-        onLog('驱动要求关闭硬件加速（走软件模拟）');
+        variants = variants.map((v) => ({ ...v, accel: 'off', label: t('emulator.drivers.softwareLabel', [v.gpu]) }));
+        onLog(t('emulator.drivers.forceTcg'));
       }
     }
 
@@ -1374,12 +1413,12 @@ class EmulatorEngine {
     const retryHostWithoutVulkan = badGpu === 'host' && badVer === emuVersion && vulkanRetried !== emuVersion;
     if (retryHostWithoutVulkan) {
       store.saveSettings({ engine: { badGpu: '', badGpuVulkanTried: emuVersion } });
-      onLog('上次 host 渲染崩溃疑似 Vulkan 导致，本次以 -feature -Vulkan 重试硬件加速');
+      onLog(t('emulator.gpu.vulkanRetry'));
     } else if (badGpu && badVer === emuVersion) {
       const rank = (v) => (v.gpu === badGpu ? 1 : 0);
       variants.sort((a, b) => rank(a) - rank(b));
       if (variants[0] && variants[0].gpu === badGpu && variants.length > 1) {
-        onLog(`上次 ${badGpu} 渲染后端启动即崩溃，本次改用 ${variants[1].gpu} 先试`);
+        onLog(t('emulator.gpu.badBackend', [badGpu, variants[1].gpu]));
       }
     }
 
@@ -1412,7 +1451,7 @@ class EmulatorEngine {
       // 日志也按轮切分：内存日志是跨轮累积的，第 1 轮的崩溃行若留在尾部，
       // 第 2 轮（比如换后端后端口冲突）会被误诊成同一个崩溃。
       const logStart = this._log.length;
-      onLog(`启动运行时（第 ${i + 1}/${variants.length} 次：${plan.label}）…`);
+      onLog(t('emulator.boot.attempt', [i + 1, variants.length, plan.label]));
 
       // eslint-disable-next-line no-await-in-loop
       const avd = this.ensureAvd({
@@ -1442,11 +1481,11 @@ class EmulatorEngine {
         const d = doctor.diagnose(this._attemptLines(logStart, 60));
         this.attempts.push({ plan: plan.label, diagnosis: d.code, exitCode: this.lastExitCode });
         this.lastDiagnosis = d;
-        lastError = `${d.title}：${d.hint}`;
+        lastError = t('emulator.boot.titleHint', [d.title, d.hint]);
         // 磁盘写满不是「换组参数就能好」的问题：继续重试只会反复失败，
         // 而且历史上最后那组参数带 wipe，会把用户数据一起抹掉。直接收工、如实报错。
         if (d.code === 'DISK_FULL') {
-          onLog('磁盘空间不足，已停止重试（不会动你的应用与存档）。');
+          onLog(t('emulator.boot.diskFull'));
           this._persistFailure({ profile, why: 'disk-full' });
           return { ok: false, error: lastError, needsSpace: true, attempts: this.attempts, exitCode: this.lastExitCode };
         }
@@ -1454,7 +1493,7 @@ class EmulatorEngine {
         if (['ACCEL', 'GPU_INIT', 'GPU_MODE', 'IMAGE', 'DLL', 'ACCESS_VIOLATION'].includes(d.code)) {
           try { this.provisioner.invalidateEnvCache(); } catch (_) { /* ignore */ }
         }
-        onLog(`${d.title}，自动换一组参数重试…`);
+        onLog(t('emulator.boot.retry', [d.title]));
         this._noteGpuFailure(plan);
         continue;
       }
@@ -1498,7 +1537,7 @@ class EmulatorEngine {
         // 每 15 秒一条进度：以前用「取模」判断，自适应间隔下会连着打两三条重复的
         if (Date.now() - lastNotice > 15000) {
           lastNotice = Date.now();
-          onLog(`正在开机… ${Math.round((Date.now() - started) / 1000)}s`);
+          onLog(t('emulator.boot.waiting', [Math.round((Date.now() - started) / 1000)]));
         }
         // eslint-disable-next-line no-await-in-loop
         await sleep(interval);
@@ -1513,7 +1552,7 @@ class EmulatorEngine {
         // job 对象会连带杀掉子进程），下次打开有没有快照直接决定是 25 秒还是 7 秒。
         // 装完新应用时 installer 会作废快照，避免"重启后应用消失"。
         this.snapshotWorthSaving = true;
-        onLog(`运行时就绪（${Math.round(bootMs / 1000)}s，${plan.label}）`);
+        onLog(t('emulator.boot.ready', [Math.round(bootMs / 1000), plan.label]));
         // 开机成功不等于能用：顺手体检网络。虚拟机没网时，需要联网的页面会一直黑屏，
         // 用户只会说「这个应用黑屏」，很难联想到是网络。这里主动查一次并说清楚。
         //
@@ -1527,9 +1566,7 @@ class EmulatorEngine {
           network = await this.checkNetwork('', { waitMs: 12000, interval: 3000 });
         } catch (_) { /* 体检失败不算启动失败 */ }
         if (network && !network.ok) {
-          onLog('⚠ 安卓虚拟机暂时没连上网（Wi-Fi 未关联或没拿到地址）。'
-            + '需要联网的应用打开后可能一直黑屏：稍后重开应用即可；'
-            + '若持续无网，可在「设置 → 修复网络」重连（不会删除已装应用）。');
+          onLog(t('emulator.boot.noNetwork'));
         }
         return {
           ok: true, serial: this.serial, port, accel: accelInfo, logFile,
@@ -1541,8 +1578,8 @@ class EmulatorEngine {
       const d = fatal ? (this.lastDiagnosis || doctor.diagnose(attemptLines)) : doctor.diagnose(attemptLines);
       this.attempts.push({ plan: plan.label, diagnosis: d.code, timeout: !fatal, exitCode: this.lastExitCode });
       this.lastDiagnosis = d;
-      lastError = fatal ? `${d.title}：${d.hint}` : '开机超时（可能是首次引导较慢或硬件加速未生效）';
-      onLog(`${lastError}，自动换一组参数重试…`);
+      lastError = fatal ? t('emulator.boot.titleHint', [d.title, d.hint]) : t('emulator.boot.timeout');
+      onLog(t('emulator.boot.retry', [lastError]));
       // 授权对话框卡住不是渲染后端的问题，别把当前 GPU 记进「启动即崩」黑名单，
       // 否则下次启动会无缘无故跳过用户机器本来能用的后端。
       if (d.code !== 'ADB_UNAUTHORIZED') this._noteGpuFailure(plan);
@@ -1561,11 +1598,12 @@ class EmulatorEngine {
         exitMeaning: describeExitCode(this.lastExitCode),
       },
     });
-    const err = new Error(
-      `运行时多次尝试仍未能启动（${d.title}）。\n${d.hint}\n\n`
-      + `已尝试：${this.attempts.map((a) => `${a.plan} → ${a.diagnosis}`).join('；')}\n`
-      + `诊断报告：${report.file}`,
-    );
+    const err = new Error(t('emulator.boot.failed', [
+      d.title,
+      d.hint,
+      this.attempts.map((a) => `${a.plan} → ${a.diagnosis}`).join(t('list.sep')),
+      report.file,
+    ]));
     err.diagnosis = d;
     err.report = report.file;
     err.attempts = this.attempts;
@@ -1576,6 +1614,31 @@ class EmulatorEngine {
   running() { return !!(this.proc && !this.proc.killed); }
 
   /**
+   * 记下「这台机器不是本进程拉起来的，是接管来的」。
+   *
+   * 接管场景很常见：上次 ApkStart 退出时模拟器还活着，这次启动直接连上去复用
+   * （省掉一次 20 多秒冷启动）。但接管来的实例没有 spawn 句柄，`running()`
+   * 永远是 false —— 而快照保存、方向自愈、显示状态收敛都以 running() 为闸门，
+   * 于是「第二次打开软件后，平板模式又开始 90° 躺着 / 快照再也不更新」。
+   * 这里单独记一笔，供 isAlive() 使用；running() 的语义保持不变（只看本进程句柄）。
+   */
+  markAdopted(port, serial) {
+    this._adopted = { port: Number(port) || this.port, serial: serial || '', at: Date.now() };
+    return this._adopted;
+  }
+
+  get adopted() { return !!this._adopted; }
+
+  /** 进程活着，或者是接管来的且控制台端口仍有响应 */
+  async isAlive() {
+    if (this.running()) return true;
+    if (!this._adopted) return false;
+    const alive = await this._anyEmulatorPortAlive();
+    if (!alive) this._adopted = null;   // 机器已经关了，别再假装活着
+    return alive;
+  }
+
+  /**
    * 保存 quickboot 快照（下次开机直接恢复内存状态，像 WSA/应用宝的快速启动）。
    *
    * 时机很重要：以前的实现是开机后 6 秒就存，正好和用户点开应用抢磁盘 I/O
@@ -1584,10 +1647,24 @@ class EmulatorEngine {
    */
   async saveSnapshotNow(adbPath, { timeout = 45000 } = {}) {
     if (!adbPath) return false;
+    const before = this._snapshotStamp();
+    const logMark = this._log.length;
     const ok = await this._saveViaAdb(adbPath, { timeout });
-    // emulator 的 save 命令可能在写盘中途就回 OK，这里按文件完整性再确认一次，
-    // 只有 snapshot.pb 真正落盘才算数（否则下次加载会失败并白等几秒）。
     if (!ok) return false;
+
+    // issue #162 附带项：exit 流程里 emulator 可能直接回
+    // "Snapshots have been disabled by the user, save request is ignored."
+    // 命令退出码仍是 0；只看 hasSnapshot() 会把旧快照误判成「这次存好了」。
+    const freshLog = this._log.slice(logMark).map((x) => x.line).join('\n');
+    const out = String(this._lastSnapshotOutput || '');
+    if (/snapshots have been disabled|save request is ignored|failed to save snapshot/i.test(`${out}\n${freshLog}`)) {
+      this.log('快照保存被 emulator 拒绝（save request ignored），按失败处理');
+      return false;
+    }
+    if (!this._snapshotUpdated(before)) {
+      this.log('快照命令返回成功，但 snapshot.pb 没有更新，按失败处理');
+      return false;
+    }
     return this.hasSnapshot();
   }
 
@@ -1601,7 +1678,10 @@ class EmulatorEngine {
     const arm = (ms) => {
       this._snapTimer = setTimeout(async () => {
         this._snapTimer = null;
-        if (!this.running()) return;
+        // 接管来的实例没有 proc 句柄，running() 为 false，但它确实在跑：
+        // 只用 running() 会让「第二次打开软件」之后整场都不再存快照。
+        // eslint-disable-next-line no-await-in-loop
+        if (!(await this.isAlive())) return;
         if (!isIdle()) { arm(15000); return; }
         // 磁盘余量不够写快照（内存大小 + 1GB 余量）就跳过：硬写只会把磁盘写满，
         // 进而让下一次开机直接失败。快照只影响启动速度，不写也不影响数据。
@@ -1611,8 +1691,7 @@ class EmulatorEngine {
           this.log(`跳过快照保存：磁盘剩余 ${(freeMB / 1024).toFixed(1)}GB < 需要 ${(needMB / 1024).toFixed(1)}GB`);
           return;
         }
-        await this.saveSnapshotNow(adbPath).catch(() => false);
-        this._snapSaved = true;
+        this._snapSaved = await this.saveSnapshotNow(adbPath).catch(() => false);
       }, ms);
       if (this._snapTimer.unref) this._snapTimer.unref();
     };
@@ -1640,7 +1719,15 @@ class EmulatorEngine {
     const healthy = adbPath ? await this._adbGuestHealthy(adbPath) : false;
     if (adbPath && this.snapshotWorthSaving !== false && healthy) {
       // 3GB 内存写盘要几秒到二十几秒，超时给足，别让快照写一半就被 kill 掉。
+      const before = this._snapshotStamp();
+      const logMark = this._log.length;
       await this._saveViaAdb(adbPath, { timeout: 60000 });
+      const freshLog = this._log.slice(logMark).map((x) => x.line).join('\n');
+      const out = String(this._lastSnapshotOutput || '');
+      if (/snapshots have been disabled|save request is ignored|failed to save snapshot/i.test(`${out}\n${freshLog}`)
+          || !this._snapshotUpdated(before)) {
+        this.log('关机快照保存未被确认：emulator 拒绝或 snapshot.pb 未更新');
+      }
     }
     if (!healthy && this.snapshotWorthSaving !== false) {
       this.log('关机时 guest 未授权/未就绪：将作废快照，下次冷启动重新注入调试授权');
@@ -1664,6 +1751,7 @@ class EmulatorEngine {
     // 关干净了就把启动器句柄丢掉。留着它会让 running() 永远返回 true、
     // start() 以为还能复用（见 start() 里的注释）。
     this.proc = null;
+    this._adopted = null;
     // 进程已退出，这时再作废它可能在退出时自动存的毒快照。顺序很重要：必须放在
     // emu kill + 端口关闭之后，否则它会把刚删的快照又写回来。
     if (!healthy && this.snapshotWorthSaving !== false) {
@@ -1732,7 +1820,10 @@ class EmulatorEngine {
     }
     return new Promise((resolve) => {
       execFile(adbPath, ['-s', this.serial, 'emu', 'avd', 'snapshot', 'save', SNAPSHOT_NAME],
-        { timeout, windowsHide: true }, (err) => resolve(!err));
+        { timeout, windowsHide: true }, (err, stdout, stderr) => {
+          this._lastSnapshotOutput = `${stdout || ''}\n${stderr || ''}`;
+          resolve(!err);
+        });
     });
   }
 
@@ -1747,6 +1838,19 @@ class EmulatorEngine {
   _attemptLines(from, max = 80) {
     const lines = this._log.slice(Math.max(0, from || 0)).map((x) => x.line);
     return lines.length ? lines.slice(-max) : this.recentLog(max);
+  }
+
+  /**
+   * emulator 的 `-change-locale` 是否因镜像缺 su 而失败（issue #162）。
+   * Play Store user 镜像没有 su，日志里固定出现：
+   *   adb command '... shell su 0 setprop persist.sys.locale zh-CN ' failed:
+   *   /system/bin/sh: su: inaccessible or not found
+   * 检测到它之后不再假装自动切换成功，而是给出明确的手动切换指引。
+   */
+  changeLocaleFailed() {
+    const lines = [...this.recentLog(200), ...this.tailLogFile(200)].join('\n');
+    return /su:\s*inaccessible or not found/i.test(lines)
+      && /(persist\.sys\.locale|change.?locale)/i.test(lines);
   }
 
   /**

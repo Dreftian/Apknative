@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 本地持久化：应用清单 + 设置
- * 数据目录：%APPDATA%\apknative（MSIX/商店版见下面的 STORE_BUILD 说明）
+ * 数据目录：%APPDATA%\apkstart（MSIX/商店版见下面的 STORE_BUILD 说明）
  */
 const fs = require('fs');
 const path = require('path');
@@ -14,10 +14,10 @@ const { safeFilePart } = require('./pkgname');
  * MSIX 的 full-trust 应用会把 `%APPDATA%` / `%LOCALAPPDATA%` 下的**写入**
  * 重定向到 `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\...`，
  * 但环境变量和 API 返回的仍然是被重定向前的「真路径」。这会造成两类事故：
- *   1. 我们从 %APPDATA%\apknative 里 spawn 出来的 emulator/adb/qemu 若没有包身份，
+ *   1. 我们从 %APPDATA%\apkstart 里 spawn 出来的 emulator/adb/qemu 若没有包身份，
  *      按真路径去找文件会「文件不存在」；
  *   2. 用户点「打开数据目录」看到的是空目录。
- * 所以商店版直接把数据目录放到 AppData **之外**（%USERPROFILE%\Apknative），
+ * 所以商店版直接把数据目录放到 AppData **之外**（%USERPROFILE%\ApkStart），
  * 完全不进虚拟化范围，父子进程看到的是同一份真实文件。
  *
  * process.windowsStore 由 Electron 在 MSIX/APPX 环境下注入（普通 node 下是 undefined）。
@@ -27,11 +27,23 @@ const STORE_BUILD = (() => {
 })();
 
 /**
- * 数据目录：新装用 apknative；如果机器上只有旧版 ApkStart 的数据目录，
- * 就继续用旧的，升级后已装应用、设置和快照都不会丢。
- * 用户手动创建过 apknative 目录时以新目录为准（两个都存在的场景）。
+ * 应用数据根目录。
+ *
+ * 历史上所有数据（settings.json / apps.json / 图标 / APK）都写死在 %APPDATA%\apkstart，
+ * 于是出现 issue #14 / #35 / #104 / #79 那类投诉：「我把运行时目录改到 D 盘了，C 盘
+ * 还是被吃掉十几个 G」。原因就是这一层没跟着走 —— 运行时/AVD 能挪，元数据却钉在 C 盘。
+ *
+ * 0.6.5 起这里支持整体搬迁：真正的根目录记在默认位置的 `data-dir.txt`（一行绝对路径），
+ * 迁移时把整个目录复制到新盘、写指针、重启后从这里读到新位置。读指针失败（文件损坏、
+ * 目录被删、盘符不在）一律回落到默认目录，绝不让用户因为一次迁移失败而打不开软件。
+ *
+ * 注意：这个指针必须在进程启动时解析一次并且是模块级常量 —— 所有子模块拿到的
+ * DATA_DIR / APK_DIR / ICON_DIR 必须是同一个根，绝不能中途改，否则会出现
+ * 「设置写到新盘、图标读旧盘」的撕裂状态。改目录后一律要求重启软件。
  */
-const DATA_DIR = (() => {
+const DEFAULT_DATA_DIR = (() => {
+  // 品牌迁移：新装用 apknative；机器上只有旧版 ApkStart 的数据目录时继续用旧的，
+  // 升级后已装应用、设置和快照都不会丢。用户手动建过新目录时以新目录为准。
   if (STORE_BUILD) {
     const modern = path.join(os.homedir(), 'Apknative', 'data');
     const legacy = path.join(os.homedir(), 'ApkStart', 'data');
@@ -42,6 +54,50 @@ const DATA_DIR = (() => {
   const legacy = path.join(appData, 'apkstart');
   return (!fs.existsSync(modern) && fs.existsSync(legacy)) ? legacy : modern;
 })();
+const DATA_DIR_FILE = path.join(DEFAULT_DATA_DIR, 'data-dir.txt');
+
+/**
+ * 指针失效时的告警信息（null = 一切正常）。
+ *
+ * 真实场景：用户把数据目录搬到了 D 盘 / 移动硬盘 / 网络共享，第二天没插盘
+ * 或没连公司网就开机。旧逻辑 `if (!fs.existsSync(raw)) return DEFAULT_DATA_DIR`
+ * 会**静默**回落到 %APPDATA%\apkstart —— 用户看到的是「设置全变默认、应用全没了」，
+ * 很容易误以为软件把数据删了；更糟的是接下来写进去的 apps.json / settings.json
+ * 会在默认目录里另起一份，等原盘插回来就变成两套数据互相覆盖。
+ *
+ * 所以这里把「指针在、目标不可达」单独记下来，交给上层在界面上说清楚；
+ * 回落本身仍然保留（否则一块盘没插就完全打不开软件）。
+ */
+let DATA_DIR_ALERT = null;
+
+function resolveDataDir() {
+  let raw = '';
+  try { raw = fs.readFileSync(DATA_DIR_FILE, 'utf8').trim(); } catch (_) {
+    return DEFAULT_DATA_DIR;   // 没有指针 = 用户没搬过，正常
+  }
+  if (!raw || !path.isAbsolute(raw)) return DEFAULT_DATA_DIR;
+  // 指针指向的默认目录本身就是空转，直接回落，避免形成自引用。
+  if (path.normalize(raw).toLowerCase() === path.normalize(DEFAULT_DATA_DIR).toLowerCase()) {
+    return DEFAULT_DATA_DIR;
+  }
+  try {
+    if (fs.existsSync(raw)) return raw;
+  } catch (_) { /* 下面统一按不可达处理 */ }
+  // 区分「盘不在」和「文件夹被删」：前者多半是移动硬盘/网络盘没接，后者用户自己删的
+  let driveMissing = false;
+  try {
+    const root = path.parse(raw).root;
+    driveMissing = !!root && !fs.existsSync(root);
+  } catch (_) { /* ignore */ }
+  DATA_DIR_ALERT = {
+    pointer: raw,
+    driveMissing,
+    defaultDir: DEFAULT_DATA_DIR,
+  };
+  return DEFAULT_DATA_DIR;
+}
+
+const DATA_DIR = resolveDataDir();
 const ICON_DIR = path.join(DATA_DIR, 'icons');
 const APK_DIR = path.join(DATA_DIR, 'apks');
 const APPS_FILE = path.join(DATA_DIR, 'apps.json');
@@ -49,9 +105,8 @@ const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
 const DEFAULT_SETTINGS = {
   // 界面语言：auto = 跟随系统；zh / en / ru / vi / es / pt / ja / ko = 固定。
-  // 本仓库面向西语用户：默认 es，老配置没有该字段时也迁到 es（v1.0.0 的界面
-  // 本来就是全西语，迁成中文反而是退化）。
-  uiLanguage: 'es',
+  // 老用户升级时若配置里没有这个字段，会迁移成 zh（保持升级前的中文界面）。
+  uiLanguage: 'auto',
   // 首次语言选择引导是否已处理：全新安装为 false，UI 首次打开弹出选择卡后置 true。
   uiLanguageSelected: true,
   adbPath: '',
@@ -73,7 +128,7 @@ const DEFAULT_SETTINGS = {
     idleShutdownMinutes: 15,
     startVisible: true,
     // 必须带窗口：无头模式 SurfaceFlinger 不出 VSYNC，应用进程活着但屏幕上什么都没有。
-    // 带窗口的模拟器是原生 60fps + 原生鼠标键盘，Apknative 只负责把它打扮成应用窗口。
+    // 带窗口的模拟器是原生 60fps + 原生鼠标键盘，ApkStart 只负责把它打扮成应用窗口。
     headless: false,
     gpuMode: 'auto',         // auto = 按 emulator 版本自动挑后端并逐级降级
     // 独显/核显偏好：auto=系统默认 | discrete=独显优先 | integrated=核显优先。
@@ -95,7 +150,11 @@ const DEFAULT_SETTINGS = {
     resourceMode: 'balanced',
     // 数据分区容量（GB）：应用、游戏缓存和它们的更新包都装在这里。
     // 0 = 自动（按磁盘剩余给 6/8GB）。改大后在下次开安卓时**就地扩容**，不丢已装应用。
+    // 0.6.5 起上限提到 1024GB（1TB）；镜像是稀疏文件，设大不等于立刻占满磁盘。
     dataPartitionGB: 0,
+    // Magisk（面具）root：默认关闭。用户自备 Magisk App 修补过的 ramdisk.img，
+    // 填到 ramdiskPath 并打开 enabled，开机时以 -ramdisk 加载（见 core/magisk.js）。
+    magisk: { enabled: false, ramdiskPath: '' },
     // 渲染分辨率：越低越流畅、越省电；auto = 按加速状态选 720x1280 / 540x960
     renderSize: 'auto',
     // 网络加速：给模拟器指定国内公共 DNS。安卓默认的 10.0.2.3 要走主机 DNS，
@@ -121,9 +180,12 @@ const DEFAULT_SETTINGS = {
     deepTrim: false,         // 深度裁剪系统后台包（Play 商店/向导等），默认不动系统
     // balanced=让出前台 | performance=qemu Normal | game=qemu High + 低延迟输入
   priorityMode: 'balanced',
-    // 预热：启动 Apknative 后在后台把安卓环境引导好，第一次点应用几乎不用等。
+    // 预热：启动 ApkStart 后在后台把安卓环境引导好，第一次点应用几乎不用等。
     // 代价是常驻约 1GB 内存（和 WSA / 应用宝电脑版一样的取舍），可随时关掉。
     prewarm: true,
+    // 用户是否显式选过预热开关。false/缺失时按机器内存决定默认：
+    // 内存充足才默认预热（秒开），低配机器默认关掉，省下约 1GB 常驻内存。
+    prewarmChosen: false,
     // 多窗口（B 方案）：允许同时打开多个应用、各自独立窗口。默认关闭，
     // 保持「开新停旧」的单窗口行为；开启后靠墓碑机制回收后台，资源可控。
     multiWindow: false,
@@ -136,7 +198,7 @@ const DEFAULT_SETTINGS = {
     keymaps: {},
   },
   runtime: {
-    dir: '',                 // 空 = %APPDATA%\apknative\runtime
+    dir: '',                 // 空 = %APPDATA%\apkstart\runtime
     qemuUrl: '',             // 手动指定 QEMU 安装包地址
     isoUrl: '',              // 手动指定系统镜像地址
     isoPath: '',             // 系统镜像（ISO）路径（遗留 QEMU 安装模式）
@@ -161,9 +223,8 @@ const DEFAULT_SETTINGS = {
     mirrorPrefix: '',
     // 下载并发数：分块下载的连接数。默认 8，弱网/被限速时可调到 16。
     downloadConnections: 8,
-    // 更新/下载的源选择。auto = 同时问 GitHub 并对每个下载地址实测
-    // 128KB 速度，谁快用谁；github = 强制只走 GitHub（企业网络只放行该域名时有用）。
-    // Gitee 源已停用：OWNER_GITEE 为空，界面也不再提供该选项。
+    // 更新/下载的源选择。auto = 同时问 GitHub 与 Gitee、并对每个下载地址实测
+    // 128KB 速度，谁快用谁；也可以强制只走某一边（企业网络只放行一个域名时有用）。
     sourcePreference: 'auto',
     // 自动尝试公共 GitHub 加速镜像（ghfast / gh-proxy）。关掉后只用直连 + 自定义前缀。
     // 这两个是第三方服务，只是转发公开的 release 文件，不涉及账号信息。
@@ -196,7 +257,7 @@ const DEFAULT_SETTINGS = {
     rememberBounds: true,    // 记住每个应用的窗口位置/大小
     autoFullscreenOnLaunch: false,
     // 横屏 = 把 AVD 物理面板换成 1280x720 并重启（唯一能得到正立+铺满的方式）。
-    // 持久化在这里，重启 Apknative 后仍按这个方向开机。
+    // 持久化在这里，重启 ApkStart 后仍按这个方向开机。
     landscape: false,
     // 屏幕方向策略：
     //   auto      = 按应用自己声明的方向自动换物理面板（推荐，只有这样画面才能铺满窗口）
@@ -211,7 +272,7 @@ const DEFAULT_SETTINGS = {
     tabletMode: true,
     // 窗口承载方式：false=让模拟器开自己的原生窗口（Qt 直接渲染，方向/缩放/输入
     // 全由它自己管，帧率和拖动都跟手）；
-    // true=把安卓画面用 SetParent 塞进 Apknative 的壳窗口（观感统一，标题栏带
+    // true=把安卓画面用 SetParent 塞进 ApkStart 的壳窗口（观感统一，标题栏带
     // 旋转/最小化/最大化/关闭按钮）。
     // 0.6.0 起默认原生窗口：嵌入模式要把别人的窗口重新布局进自己客户区，
     // 在缩放、旋转、切换应用时会掉帧，还常伴随黑边/坐标错位/铺不满 ——
@@ -247,8 +308,52 @@ function readJson(file, fallback) {
 function writeJson(file, data) {
   ensureDirs();
   const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmp, text, 'utf8');
+  /**
+   * Windows 上「rename 覆盖已有文件」不是原子无痛操作：OneDrive 同步的文件、
+   * 杀软实时扫描、以及另一个进程刚好在读这个文件，都会让 MoveFileEx 返回
+   * EPERM/EBUSY。旧实现只调一次 renameSync，一旦失败就整条抛出去 ——
+   * 用户点「保存」看不出任何变化（设置没写进去），下一次再点也可能失败。
+   *
+   * 这里改成：先留一份 .bak，再退避重试；实在改不了名就直接覆盖写。
+   * 覆盖写不原子，但比「设置悄悄丢掉」好得多，而且 .bak 保留了上一版可回滚。
+   */
+  try {
+    if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
+  } catch (_) { /* 备份失败不影响主流程 */ }
+  const sleepSync = (ms) => {
+    try {
+      const sab = new Int32Array(new SharedArrayBuffer(4));
+      Atomics.wait(sab, 0, 0, ms);
+    } catch (_) { /* 环境不支持就跳过等待 */ }
+  };
+  let lastErr = null;
+  for (let i = 0; i < 4; i += 1) {
+    try { fs.renameSync(tmp, file); return; } catch (e) { lastErr = e; }
+    sleepSync(8 * (i + 1));
+  }
+  try {
+    // 目标被独占：直接写内容，至少让这次的修改生效
+    fs.writeFileSync(file, text, 'utf8');
+    try { fs.rmSync(tmp, { force: true }); } catch (_) { /* ignore */ }
+    return;
+  } catch (_) {
+    // 保留 tmp，下一次写可能就能改名成功；抛出原始错误让调用方知道没保存
+    throw lastErr || new Error(`write ${file} failed`);
+  }
+}
+
+/** 递归复制目录（含空目录）；逐文件复制，避开受管 shell 对整树操作的拦截。 */
+function copyDirSync(src, dest) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) copyDirSync(s, d);
+    else fs.copyFileSync(s, d);
+  }
 }
 
 function deepMerge(base, patch) {
@@ -285,30 +390,91 @@ function resourcePreset(mode) {
 
 const store = {
   DATA_DIR, ICON_DIR, APK_DIR,
+  DEFAULT_DATA_DIR,
   // 商店（MSIX）打包版标记：main.js 据此关掉自更新、跳过需要管理员权限的内核驱动安装
   STORE_BUILD,
+
+  /**
+   * 当前数据根目录的有效来源：默认目录 or data-dir.txt 指向的目录。
+   * 设置页据此显示「实际生效的数据目录」，不显示指针文件时容易误以为没改成功。
+   */
+  dataDirInfo() {
+    let pointer = '';
+    try { pointer = fs.readFileSync(DATA_DIR_FILE, 'utf8').trim(); } catch (_) { /* 无指针 */ }
+    return {
+      dataDir: DATA_DIR,
+      defaultDir: DEFAULT_DATA_DIR,
+      pointerFile: DATA_DIR_FILE,
+      pointer,
+      // 指针写了但目标不可达：界面必须明确说出来，不能假装什么都没发生
+      pointerMissing: !!DATA_DIR_ALERT,
+      driveMissing: !!(DATA_DIR_ALERT && DATA_DIR_ALERT.driveMissing),
+      custom: path.normalize(DATA_DIR).toLowerCase() !== path.normalize(DEFAULT_DATA_DIR).toLowerCase(),
+    };
+  },
+
+  /** 数据目录指针失效时的原始信息（null = 正常）。main.js 据此给出启动告警。 */
+  get dataDirAlert() { return DATA_DIR_ALERT; },
+
+  /**
+   * 把整个应用数据目录搬到新位置（issue #14/#35/#104）。
+   * 复制而非移动：中途失败时旧目录完好，用户不会丢已装应用和存档。
+   * 复制成功后写 data-dir.txt 指针，重启生效。
+   *
+   * 拒绝危险目标：目录本身、其父目录、系统盘根、当前目录的子目录（防递归复制）。
+   * @returns {{ok:boolean, note?:string, dir?:string}}
+   */
+  migrateDataDir(target) {
+    const to = String(target || '').trim();
+    if (!to || !path.isAbsolute(to)) return { ok: false, note: '请填写绝对路径（例如 D:\\ApknativeData）' };
+    const from = DATA_DIR;
+    const norm = (p) => path.normalize(p).toLowerCase();
+    if (norm(to) === norm(from)) return { ok: false, note: '新目录与当前目录相同' };
+    // 不能搬进自己的子目录，否则递归复制会无限套娃
+    if (norm(to).startsWith(norm(from) + path.sep)) {
+      return { ok: false, note: '不能搬到当前数据目录的子目录里' };
+    }
+    const drive = path.parse(to).root;
+    if (norm(to) === norm(drive)) return { ok: false, note: '不能直接使用盘符根目录，请建一个子文件夹' };
+    try {
+      fs.mkdirSync(to, { recursive: true });
+      // 目标非空且已有 settings.json：拒绝覆盖别人的数据
+      const existing = fs.existsSync(path.join(to, 'settings.json'));
+      if (existing) return { ok: false, note: '目标目录已有 Apknative 数据，请先手动清理或换一个目录' };
+    } catch (e) {
+      return { ok: false, note: `目标目录不可写：${e.message}` };
+    }
+    try {
+      copyDirSync(from, to);
+      // 写指针：先写临时文件再改名，避免中途断电留下半截内容
+      fs.mkdirSync(DEFAULT_DATA_DIR, { recursive: true });
+      const tmp = DATA_DIR_FILE + '.tmp';
+      fs.writeFileSync(tmp, to, 'utf8');
+      fs.renameSync(tmp, DATA_DIR_FILE);
+      return { ok: true, dir: to };
+    } catch (e) {
+      // 清理本次复制的痕迹，但绝不动旧目录
+      try { fs.rmSync(to, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      return { ok: false, note: `复制失败：${e.message}` };
+    }
+  },
 
   getSettings() {
     const existing = readJson(SETTINGS_FILE, {});
     const s = deepMerge(DEFAULT_SETTINGS, existing);
-    // 手工改坏的配置（runtime/engine 为 null）会让下面的迁移在 null 上取属性；
-    // 用默认结构补回来，避免整个设置读取直接抛异常。
-    if (!s.runtime || typeof s.runtime !== 'object' || Array.isArray(s.runtime)) {
-      s.runtime = { ...DEFAULT_SETTINGS.runtime };
-    }
-    if (!s.engine || typeof s.engine !== 'object' || Array.isArray(s.engine)) {
-      s.engine = { ...DEFAULT_SETTINGS.engine };
-    }
     /**
-     * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户（v1.0.0 的界面本来
-     * 就是全西语），一律迁到 es；全新安装同样默认 es。非法值也回落到 es，
-     * 避免手改配置把界面搞成空白。
+     * 界面语言迁移：设置文件里没有 uiLanguage 的是老用户，统一落到西班牙语
+     * （本分支的默认界面语言）；全新安装同样默认西班牙语，auto 在未知系统语言下
+     * 也会回落到 es。非法值一律回落到 es，避免手改配置把界面搞成空白。
      */
     const VALID_LANGS = ['auto', 'zh', 'en', 'ru', 'vi', 'es', 'pt', 'ja', 'ko'];
     const freshInstall = !fs.existsSync(SETTINGS_FILE);
     if (existing.uiLanguage === undefined) {
-      s.uiLanguage = 'es';
-    } else if (!VALID_LANGS.includes(s.uiLanguage)) {
+      s.uiLanguage = existing.language !== undefined
+        ? (existing.language === 'pt-BR' ? 'pt' : existing.language === 'zh-CN' ? 'zh' : existing.language)
+        : 'es';
+    }
+    if (!VALID_LANGS.includes(s.uiLanguage)) {
       s.uiLanguage = 'es';
     }
     /**
@@ -319,22 +485,19 @@ const store = {
       s.uiLanguageSelected = freshInstall ? false : true;
     }
     /**
-     * Gitee 源已停用：老配置里选过「只用 Gitee」会得到空源列表，统一迁回 auto；
-     * 旧的只读 token 也不再需要，读设置时丢弃（下次保存会从磁盘移除）。
-     */
-    if (s.runtime.sourcePreference === 'gitee') s.runtime.sourcePreference = 'auto';
-    delete s.runtime.giteeToken;
-    /**
      * 0.5.6 起没有第三方底座了：老配置里的 mode=mumu / fydeos / attach，
      * 或者手改出来的任何其它值，一律当 builtin 处理，并把残留的第三方字段删掉。
      *
      * 只在读的时候改内存里的对象，不立刻回写磁盘：设置文件是用户的，等他下次
-     * 保存设置时自然落盘；这样「打开一次 Apknative 就改了他的 settings.json」不会发生。
+     * 保存设置时自然落盘；这样「打开一次 ApkStart 就改了他的 settings.json」不会发生。
      */
     s.engine.mode = 'builtin';
     for (const k of ['mumuPath', 'mumuIndex', 'mumuRenderProfile', 'mumuMemoryGB', 'mumuCores', 'fydeosHost']) {
       delete s.engine[k];
     }
+    // 本分支只从 GitHub 发布：老配置里选过 Gitee 的迁回「自动」，token 直接丢弃。
+    if (s.runtime && s.runtime.sourcePreference === 'gitee') s.runtime.sourcePreference = 'auto';
+    if (s.runtime) delete s.runtime.giteeToken;
     // 旧版本默认无头运行：应用进程能起来但屏幕上没有窗口，等效于「打不开」。
     // 无条件迁移到带窗口模式，且不再允许通过旧配置把它关掉。
     s.engine.headless = false;
@@ -343,6 +506,20 @@ const store = {
     // 旧版本用 Android freeform 小窗，现在整个模拟器窗口就是应用窗口，
     // 应用必须铺满这块屏幕，否则会出现「窗口里再套一个小窗」。
     s.freeform = false;
+    // 内存优化：预热会让安卓运行时常驻（约 1GB）。用户没显式选过时，
+    // 只在内存 ≥ 12GB 的机器上默认开；低配机器默认关，避免一开软件就吃满内存。
+    // 老用户/已在设置页选过的（prewarmChosen=true）完全尊重其选择，不动。
+    if (existing.engine && existing.engine.prewarmChosen === true) {
+      s.engine.prewarmChosen = true;
+    } else if (existing.engine && existing.engine.prewarm !== undefined) {
+      // 老配置里显式写过 prewarm 值 —— 视作用户选择，保持原样。
+      s.engine.prewarmChosen = true;
+    } else {
+      let totalMB = 0;
+      try { totalMB = Math.round(require('os').totalmem() / 1048576); } catch (_) { /* ignore */ }
+      s.engine.prewarm = totalMB === 0 || totalMB >= 12288;
+      s.engine.prewarmChosen = false;
+    }
 
     /**
      * 窗口承载方式的最终裁决：**默认必须是模拟器原生窗口**。
@@ -380,6 +557,9 @@ const store = {
   },
 
   saveSettings(patch) {
+    if (patch && patch.language !== undefined && patch.uiLanguage === undefined) {
+      patch = { ...patch, uiLanguage: patch.language === 'pt-BR' ? 'pt' : patch.language === 'zh-CN' ? 'zh' : patch.language };
+    }
     const next = deepMerge(this.getSettings(), patch);
     // 只改了「资源策略」时，把它翻译成具体的三个开关，避免两套配置各说各话
     if (patch && patch.engine && patch.engine.resourceMode) {

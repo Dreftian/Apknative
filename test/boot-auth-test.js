@@ -13,6 +13,7 @@
  */
 const assert = require('assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const {
   AdbClient, parseDeviceState, isUnauthorizedError, parsePmPaths,
@@ -126,6 +127,120 @@ const adbDevices = (line) => `List of devices attached\n${line}\n`;
   await atest('adb server 注入 ADB_VENDOR_KEYS 以对齐 host/guest 密钥', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'adb.js'), 'utf8');
     assert.ok(/ADB_VENDOR_KEYS/.test(src), '必须显式指定 adb 公钥目录');
+  });
+
+  console.log('\n[issue #162 附带：快照保存假成功]');
+  const { EmulatorEngine } = require('../src/core/emulator');
+  const snapRoot = path.join(os.tmpdir(), `apkstart-snapshot-test-${Date.now()}`);
+  const snapBase = path.join(snapRoot, 'apkstart.avd', 'snapshots', 'apkstart');
+  const pb = path.join(snapBase, 'snapshot.pb');
+  const ram = path.join(snapBase, 'ram.bin');
+  const makeEmu = () => {
+    const emu = Object.create(EmulatorEngine.prototype);
+    emu._log = [];
+    emu.provisioner = { paths: () => ({ avdHome: snapRoot }) };
+    return emu;
+  };
+  const seedSnapshot = () => {
+    fs.mkdirSync(snapBase, { recursive: true });
+    fs.writeFileSync(pb, Buffer.alloc(2048, 1));
+    fs.writeFileSync(ram, Buffer.alloc(2 * 1024 * 1024, 1));
+    const old = new Date(Date.now() - 60 * 1000);
+    fs.utimesSync(pb, old, old);
+  };
+
+  await atest('旧快照存在但 snapshot.pb 未更新 → saveSnapshotNow 返回 false', async () => {
+    seedSnapshot();
+    const emu = makeEmu();
+    emu._saveViaAdb = async () => { emu._lastSnapshotOutput = ''; return true; };
+    const ok = await emu.saveSnapshotNow('adb');
+    assert.equal(ok, false, 'snapshot.pb 没更新就不能算这次保存成功');
+  });
+
+  await atest('snapshot.pb mtime 更新且完整性合格 → saveSnapshotNow 返回 true', async () => {
+    seedSnapshot();
+    const emu = makeEmu();
+    emu._saveViaAdb = async () => {
+      fs.writeFileSync(pb, Buffer.alloc(4096, 2));
+      emu._lastSnapshotOutput = 'OK';
+      return true;
+    };
+    const ok = await emu.saveSnapshotNow('adb');
+    assert.equal(ok, true, '真实写盘应判成功');
+  });
+
+  await atest('emulator 回包 save request ignored → 即使退出码 0 也判失败', async () => {
+    seedSnapshot();
+    const emu = makeEmu();
+    emu._saveViaAdb = async () => {
+      emu._lastSnapshotOutput = 'Snapshots have been disabled by the user, save request is ignored.';
+      return true;
+    };
+    const ok = await emu.saveSnapshotNow('adb');
+    assert.equal(ok, false, '被 emulator 明确拒绝时必须判失败');
+  });
+
+  await atest('源码级：scheduleSnapshotSave 只在真的存成功后才置 _snapSaved', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'emulator.js'), 'utf8');
+    const at = src.indexOf('scheduleSnapshotSave(');
+    const blk = src.slice(at, at + 1800);
+    assert.ok(/this\._snapSaved\s*=\s*await this\.saveSnapshotNow/.test(blk), '不能再无条件写 true');
+    assert.ok(/_snapshotUpdated\(before\)/.test(src), '必须对比保存前后 snapshot.pb 指纹');
+  });
+
+  console.log('\n[接管来的实例：running() 之外还要有 isAlive()]');
+
+  await atest('接管后 running() 仍为 false，但 isAlive() 承认它在跑', async () => {
+    const emu = makeEmu();
+    emu.proc = null;
+    assert.equal(emu.running(), false, '没有本进程句柄');
+    assert.equal(emu.adopted, false);
+    emu.markAdopted(5554, 'emulator-5554');
+    assert.equal(emu.adopted, true, '接管后要记下来');
+    emu._anyEmulatorPortAlive = async () => true;
+    assert.equal(await emu.isAlive(), true, '端口还活着就是活着');
+  });
+
+  await atest('接管实例已经关机时 isAlive() 返回 false，并清掉标记', async () => {
+    const emu = makeEmu();
+    emu.proc = null;
+    emu.markAdopted(5554, 'emulator-5554');
+    emu._anyEmulatorPortAlive = async () => false;
+    assert.equal(await emu.isAlive(), false);
+    assert.equal(emu.adopted, false, '机器没了就不该继续假装接管中');
+  });
+
+  await atest('没有接管也没有句柄时不会去探测端口', async () => {
+    const emu = makeEmu();
+    emu.proc = null;
+    let probed = 0;
+    emu._anyEmulatorPortAlive = async () => { probed += 1; return true; };
+    assert.equal(await emu.isAlive(), false);
+    assert.equal(probed, 0, '什么都没跑时不该多花一次 TCP 探测');
+  });
+
+  await atest('源码级：快照与方向自愈不能再只用 running() 当闸门', () => {
+    const emuSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'emulator.js'), 'utf8');
+    const engSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'engine.js'), 'utf8');
+    const snapAt = emuSrc.indexOf('scheduleSnapshotSave(');
+    assert.ok(/await this\.isAlive\(\)/.test(emuSrc.slice(snapAt, snapAt + 900)),
+      'scheduleSnapshotSave 要用 isAlive');
+    const healAt = engSrc.indexOf('async _healOrientation(');
+    assert.ok(/await this\.emulator\.isAlive\(\)/.test(engSrc.slice(healAt, healAt + 400)),
+      '_healOrientation 要用 isAlive');
+    assert.ok(/markAdopted/.test(engSrc), 'adoptExisting 要标记接管');
+  });
+
+  console.log('\n[1TB 数据分区：resize2fs 超时按镜像大小给]');
+
+  await atest('源码级：resize2fs 不再写死 180s，且超时报错可读', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'emulator.js'), 'utf8');
+    const at = src.indexOf('_resize2fs(img) {');
+    assert.ok(at > 0, '找不到 _resize2fs 定义');
+    const blk = src.slice(at, at + 1200);
+    assert.ok(!/timeout:\s*180000\s*,/.test(blk), '不能再固定 180s（1TB 会被中途 kill）');
+    assert.ok(/Math\.max\(180000/.test(blk), '超时下限仍是 3 分钟');
+    assert.ok(/r\.error/.test(blk), '超时要给出 error 文本，而不是把 null 抛给用户');
   });
 
   console.log(`\n结果：${passed} 通过，${failed} 失败\n`);

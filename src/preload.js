@@ -20,6 +20,7 @@ ipcRenderer.on('i18n:lang', (_e, next) => {
 
 contextBridge.exposeInMainWorld('apknative', {
   info: () => invoke('app:info'),
+  getI18n: () => invoke('i18n:get'),
   listApps: () => invoke('apps:list'),
   pickApk: () => invoke('apk:pick'),
   parseApk: (p) => invoke('apk:parse', p),
@@ -34,6 +35,8 @@ contextBridge.exposeInMainWorld('apknative', {
   revealApk: (pkg) => invoke('app:revealApk', pkg),
   revealApkDir: () => invoke('apk:reveal'),
   openDir: () => invoke('dialog:openDir'),
+  // 用资源管理器打开本地目录（中文/空格/# 路径都安全，见 shell:openPath）
+  openPath: (p) => invoke('shell:openPath', p),
 
   getSettings: () => invoke('settings:get'),
   setSettings: (patch) => invoke('settings:set', patch),
@@ -107,6 +110,16 @@ contextBridge.exposeInMainWorld('apknative', {
   importIso: () => invoke('provision:importIso'),
   importDisk: () => invoke('provision:importDisk'),
   pickSysImgDir: () => invoke('provision:pickSysImgDir'),
+
+  // Magisk（面具）root
+  magiskInfo: () => invoke('magisk:info'),
+  magiskDetect: () => invoke('magisk:detect'),
+  pickRamdisk: () => invoke('magisk:pickRamdisk'),
+
+  // 数据目录整体迁移
+  dataDirInfo: () => invoke('settings:dataDirInfo'),
+  migrateDataDir: (dir) => invoke('settings:migrateDataDir', dir),
+  pickDataDir: () => invoke('settings:pickDataDir'),
 
   selfCheck: () => invoke('doctor:selfCheck'),
   clearLocks: () => invoke('app:clearLocks'),

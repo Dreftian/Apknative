@@ -2,7 +2,7 @@
 /**
  * 本机体检 + 自动配置。
  *
- * 为什么需要它：Apknative 装完之后能不能跑，取决于四件和软件无关的事 ——
+ * 为什么需要它：ApkStart 装完之后能不能跑，取决于四件和软件无关的事 ——
  *   1. CPU 虚拟化（VT-x / AMD-V）在 BIOS 里有没有开；
  *   2. Windows 的「虚拟机监控程序平台 / Hyper-V」有没有开（WHPX 靠它）；
  *   3. 显卡能撑到什么程度（厂商、显存、驱动版本，能不能走硬件渲染）；
@@ -23,8 +23,28 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const { t } = require('./i18n');
 
 // ---------------- 探测 ----------------
+
+/**
+ * 让 PowerShell 的输出固定成 UTF-8。
+ *
+ * Windows PowerShell 5.1 把 stdout 重定向到管道时用的是「控制台输出编码」，
+ * 默认是系统 OEM 代码页：中文系统 936、日文 932、俄文 866、英文 437。
+ * Node 端一律按 utf8 解码 —— 在中文机器上只是个别字段变问号，但在日文/俄文
+ * 机器上会把整段 JSON 解成乱码或非法序列，JSON.parse 直接失败，表现为
+ * 「体检页面一片空白 / 什么硬件都读不到」。
+ *
+ * 只设置 [Console]::OutputEncoding，不动 $OutputEncoding（后者只影响管道输入）。
+ * 加 try 是因为极少数宿主没有控制台，设置会抛错，不能因此让整段脚本失败。
+ */
+const PS_UTF8 = 'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }; ';
+
+/** 去掉可能出现在开头的 BOM（某些 PowerShell 宿主会写） */
+function stripBom(s) {
+  return String(s || '').replace(/^\uFEFF/, '');
+}
 
 /**
  * 跑一段快捷脚本（Windows 的 powershell.exe），取 JSON；失败/超时返回 null。
@@ -38,10 +58,10 @@ function psJson(script, timeout = 15000) {
     try {
       const { execFile } = require('child_process');
       execFile('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script,
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PS_UTF8 + script,
       ], { encoding: 'utf8', windowsHide: true, timeout }, (err, stdout) => {
         if (err) { resolve(null); return; }
-        const t = String(stdout || '').trim();
+        const t = stripBom(stdout).trim();
         if (!t) { resolve(null); return; }
         try { resolve(JSON.parse(t)); } catch (_) { resolve(null); }
       });
@@ -51,7 +71,7 @@ function psJson(script, timeout = 15000) {
   });
 }
 
-const HW_SCRIPT = [
+const HW_SCRIPT = (diskLetter = 'C') => [
   '$ErrorActionPreference = "SilentlyContinue";',
   '$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 Name,NumberOfCores,NumberOfLogicalProcessors,VirtualizationFirmwareEnabled,VMMonitorModeExtensions,SecondLevelAddressTranslationExtensions;',
   '$cs = Get-CimInstance Win32_ComputerSystem | Select-Object -First 1 HypervisorPresent,TotalPhysicalMemory;',
@@ -62,7 +82,18 @@ const HW_SCRIPT = [
   '  $v = (Get-ItemProperty $_.PSPath -Name "HardwareInformation.qwMemorySize" -ErrorAction SilentlyContinue)."HardwareInformation.qwMemorySize";',
   '  if ($v -and $v -gt $vram) { $vram = $v }',
   '};',
-  '[pscustomobject]@{ cpu = $cpu; cs = $cs; gpu = $gpu; vram = $vram } | ConvertTo-Json -Depth 6 -Compress',
+  // 数据目录所在卷：换机器时最容易踩的两个坑都在这里
+  //   - exFAT / FAT32：不支持 4GB 以上单文件与稀疏文件，ext4 镜像和快照会写坏；
+  //   - 网络盘 / U 盘（DriveType 4 / 2）：AVD 的锁与快照要求本地磁盘语义。
+  // UNC 路径（域账户的漫游配置/文件夹重定向）没有盘符，直接当网络盘处理。
+  diskLetter
+    ? `$vol = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${diskLetter}:'" | Select-Object -First 1 FileSystem,DriveType;`
+    : '$vol = $null;',
+  // 内存完整性（HVCI）：开着的时候 AEHD 驱动会被内核拒绝加载，表现为
+  // 「驱动装了但模拟器还是提示没有加速」。读不到就是 unknown，不当成开启。
+  '$hvci = $null;',
+  'try { $hvci = (Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity" -Name Enabled -ErrorAction Stop).Enabled } catch { };',
+  '[pscustomobject]@{ cpu = $cpu; cs = $cs; gpu = $gpu; vram = $vram; vol = $vol; hvci = $hvci } | ConvertTo-Json -Depth 6 -Compress',
 ].join(' ');
 
 const FEATURE_SCRIPT = [
@@ -95,17 +126,53 @@ function dateToISO(v) {
 }
 
 /**
+ * 从目录路径里取盘符字母（默认 C）。只保留一个字母，避免把任意路径拼进脚本。
+ *
+ * UNC（`\\server\share\...`）返回空字符串：企业域账户的 `%APPDATA%` 经常被
+ * 文件夹重定向到网络共享，这时根本不存在盘符。以前这里会从 "server" 里
+ * 抓到一个 `S:`，查出来是别的本地盘，把「数据目录在网络盘上」这个最关键的
+ * 结论直接漏掉。
+ */
+function diskLetterOf(dir) {
+  const p = String(dir || '');
+  if (/^\\\\[^\\]/.test(p)) return '';
+  const root = (() => {
+    try { return path.parse(p).root; } catch (_) { return ''; }
+  })();
+  const m = /^([A-Za-z]):/.exec(root);
+  return m ? m[1].toUpperCase() : 'C';
+}
+
+/**
+ * 数据目录的可移植性探测（纯 Node，不拉起进程）。
+ *
+ * Windows 版 emulator / QEMU 对非 ASCII 路径很敏感，我们已经有 shortPath()
+ * 把中文路径转成 8.3 短名。但短名可以被 `fsutil 8dot3name set 1` 全局关掉，
+ * 而很多「系统优化教程」就是这么教的 —— 在那台机器上 shortPath 原样返回中文
+ * 路径，模拟器就会起不来。只有在短名也不可用时才值得报警，否则是误报。
+ */
+function probeDataPath(dir) {
+  const p = String(dir || '');
+  const ascii = /^[\x20-\x7e]*$/.test(p);
+  if (!p || ascii) return { nonAscii: false, shortOk: true };
+  let short = '';
+  try { short = require('./doctor').shortPath(p); } catch (_) { /* 探测失败按不可用处理 */ }
+  const shortOk = !!short && short !== p && /^[\x20-\x7e]*$/.test(short);
+  return { nonAscii: true, shortOk, short: shortOk ? short : '' };
+}
+
+/**
  * 探测本机硬件与虚拟化状态。
  *
  * 任何一项查不到都返回 null/0，**绝不让探测失败拖垮调用方**：
  * 查不到就是「未知」，体检项里会写「读不到」，而不是编一个结论。
  *
- * @param {object} o { accel } accel 由 provisioner.emulatorAccel() 传入，避免重复拉起 emulator
+ * @param {object} o { accel, dataDir } accel 由 provisioner.emulatorAccel() 传入；dataDir 用来查数据目录所在卷
  * @returns {object} hw
  */
-async function collect({ accel = null } = {}) {
+async function collect({ accel = null, dataDir = '' } = {}) {
   const [raw, feats] = process.platform === 'win32'
-    ? await Promise.all([psJson(HW_SCRIPT), psJson(FEATURE_SCRIPT)])
+    ? await Promise.all([psJson(HW_SCRIPT(diskLetterOf(dataDir))), psJson(FEATURE_SCRIPT)])
     : [null, null];
   const cpu = (raw && raw.cpu) || {};
   const cs = (raw && raw.cs) || {};
@@ -115,10 +182,9 @@ async function collect({ accel = null } = {}) {
   const usable = gpus.filter((g) => g && g.Name && !/microsoft basic|remote display|virtual display/i.test(g.Name));
   const gpu = (usable[0] || gpus[0]) || {};
   const name = String(gpu.Name || '');
-  let vendor = 'unknown';
-  if (/nvidia|geforce|rtx\s|gtx\s|quadro/i.test(name)) vendor = 'nvidia';
-  else if (/(?<!virtual\s)(amd|radeon|rx\s\d)/i.test(name)) vendor = 'amd';
-  else if (/intel|uhd\s|iris|arc\s/i.test(name)) vendor = 'intel';
+  // 非英文系统里显卡名是本地化的（英特尔 / インテル / 인텔），统一的识别逻辑
+  // 放在 doctor.gpuVendorOf，避免这里和 detectGpuVendor 各写一套、各漏一种语言。
+  const vendor = require('./doctor').gpuVendorOf(name);
 
   const ramBytes = Number(gpu.AdapterRAM) || 0;
   const qw = Number((raw && raw.vram) || 0);
@@ -152,6 +218,23 @@ async function collect({ accel = null } = {}) {
     const v = feats && feats[k];
     return v ? String(v).toLowerCase() : 'unknown';
   };
+
+  // 数据目录所在卷 / 路径可移植性（换机器时才会变的两项）
+  const vol = (raw && raw.vol) || {};
+  const disk = {
+    letter: diskLetterOf(dataDir),
+    // UNC（\\server\share）：域账户的 %APPDATA% 被重定向到网络共享时就是这种
+    unc: /^\\\\[^\\]/.test(String(dataDir || '')),
+    fileSystem: String(vol.FileSystem || '').toUpperCase(),
+    // 2=可移动 3=本地 4=网络；0/未知不参与判断
+    driveType: Number(vol.DriveType) || 0,
+  };
+  const hvciRaw = raw ? raw.hvci : null;
+  const security = {
+    // 只有明确的 1 / true 才算开启；读不到（null）保持 unknown
+    hvci: hvciRaw === 1 || hvciRaw === true ? true : (hvciRaw === 0 || hvciRaw === false ? false : null),
+  };
+  const dataPath = probeDataPath(dataDir || process.env.APPDATA || os.homedir());
 
   return {
     platform: process.platform,
@@ -191,6 +274,9 @@ async function collect({ accel = null } = {}) {
       accelOk,
       accelKind: accel && accel.ok ? String(accel.kind || 'whpx') : 'none',
     },
+    disk,
+    security,
+    dataPath,
   };
 }
 
@@ -223,15 +309,15 @@ function recommendResources({ totalMB = 0, cores = 0, accelOk = false, vramMB = 
  * 现在 host 崩了有 badGpu 记忆自动降级，swangle 只在「没加速 / 显存极小」时建议。
  */
 function recommendGpu({ vendor = 'unknown', accelOk = false, vramMB = 0 } = {}) {
-  if (!accelOk) return { gpuMode: 'software', why: '没有可用的硬件加速，先用软件渲染保证画面能出来' };
-  if (vendor === 'unknown') return { gpuMode: 'auto', why: '显卡型号读不到，交给自动降级链去试' };
-  if (vramMB > 0 && vramMB < 512) return { gpuMode: 'swangle', why: '显存很小，用 swangle 更稳' };
+  if (!accelOk) return { gpuMode: 'software', why: t('preflight.why.noAccel') };
+  if (vendor === 'unknown') return { gpuMode: 'auto', why: t('preflight.why.unknownGpu') };
+  if (vramMB > 0 && vramMB < 512) return { gpuMode: 'swangle', why: t('preflight.why.lowVram') };
   // 有硬件加速、显卡识别得出就走 host（真正调用独显/核显）。显存读不到（0）不再
   // 当成「显卡弱」——核显共享内存本来就报 0，这正是以前误把核显降到软件的原因。
-  if (vendor === 'nvidia') return { gpuMode: 'host', why: 'NVIDIA 驱动成熟，host 直通通常最快' };
-  if (vendor === 'amd') return { gpuMode: 'host', why: 'AMD 显卡走 host 才能用上硬件加速；若崩溃会自动降级' };
-  if (vendor === 'intel') return { gpuMode: 'host', why: 'Intel 核显走 host 才能用上硬件加速；若崩溃会自动降级' };
-  return { gpuMode: 'auto', why: '交给自动降级链去试' };
+  if (vendor === 'nvidia') return { gpuMode: 'host', why: t('preflight.why.nvidia') };
+  if (vendor === 'amd') return { gpuMode: 'host', why: t('preflight.why.amd') };
+  if (vendor === 'intel') return { gpuMode: 'host', why: t('preflight.why.intel') };
+  return { gpuMode: 'auto', why: t('preflight.why.auto') };
 }
 
 /**
@@ -254,34 +340,33 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     add({
       key: 'vt-unsupported',
       level: 'bad',
-      title: '这颗 CPU 不支持硬件虚拟化',
-      detail: '只能走软件模拟，速度会慢 5~10 倍。轻量应用还能用，大型游戏不建议。',
+      title: t('preflight.vt-unsupported.title'),
+      detail: t('preflight.vt-unsupported.detail'),
       action: null,
     });
   } else if (cpu.vtFirmware === false) {
     add({
       key: 'vt-bios-off',
       level: 'bad',
-      title: 'CPU 虚拟化在 BIOS 里没开',
-      detail: '重启进 BIOS/UEFI，把 Intel VT-x（Intel）或 SVM Mode（AMD）设为 Enabled，保存后回来重新体检。'
-        + '联想/戴尔/华硕一般在 Advanced → CPU Configuration 里；品牌机可能叫 Virtualization Technology。',
-      action: { kind: 'manual', id: 'bios', label: '需要重启进 BIOS，无法自动完成' },
+      title: t('preflight.vt-bios-off.title'),
+      detail: t('preflight.vt-bios-off.detail'),
+      action: { kind: 'manual', id: 'bios', label: t('preflight.vt-bios-off.label') },
     });
   } else if (cpu.vtFirmware === true) {
     add({
       key: 'vt-ok',
       level: 'ok',
-      title: 'CPU 虚拟化已在 BIOS 开启',
-      detail: cpu.name ? `${cpu.name} · ${cpu.cores || '?'} 核 / ${cpu.threads || '?'} 线程` : '',
+      title: t('preflight.vt-ok.title'),
+      detail: cpu.name ? t('preflight.vt-ok.detail', [cpu.name, cpu.cores || '?', cpu.threads || '?']) : '',
       action: null,
     });
   } else {
     add({
       key: 'vt-unknown',
       level: 'warn',
-      title: '读不到 CPU 虚拟化状态',
-      detail: '可能是主板/权限限制。若启动时提示没有硬件加速，请手动进 BIOS 确认 VT-x / SVM 已开启。',
-      action: { kind: 'manual', id: 'bios', label: '手动确认' },
+      title: t('preflight.vt-unknown.title'),
+      detail: t('preflight.vt-unknown.detail'),
+      action: { kind: 'manual', id: 'bios', label: t('preflight.vt-unknown.label') },
     });
   }
 
@@ -292,28 +377,27 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     add({
       key: 'whpx-ok',
       level: 'ok',
-      title: 'Windows 虚拟机监控程序平台已启用',
+      title: t('preflight.whpx-ok.title'),
       detail: v.hypervisorPresent
-        ? 'Hypervisor 正在运行，WHPX 可用。'
-        : '功能已启用；如果加速仍不可用，重启一次让 Hypervisor 起来。',
+        ? t('preflight.whpx-ok.detailRunning')
+        : t('preflight.whpx-ok.detailRestart'),
       action: null,
     });
   } else if (edition === 'store') {
     add({
       key: 'whpx-off',
       level: 'bad',
-      title: '「虚拟机监控程序平台」没有启用',
-      detail: '商店版不能自行改系统功能。按 Win+R → 输入 optionalfeatures → 勾选「Windows 虚拟机监控程序平台」'
-        + '（HypervisorPlatform）与「虚拟机平台」→ 确定 → 重启。',
-      action: { kind: 'elevate', id: 'virtualization', label: '打开「Windows 功能」窗口' },
+      title: t('preflight.whpx-off.title'),
+      detail: t('preflight.whpx-off.detailStore'),
+      action: { kind: 'elevate', id: 'virtualization', label: t('preflight.whpx-off.labelStore') },
     });
   } else {
     add({
       key: 'whpx-off',
       level: 'bad',
-      title: '「虚拟机监控程序平台」没有启用',
-      detail: '点下面的按钮会自动开启 HypervisorPlatform + VirtualMachinePlatform（需要管理员确认），完成后重启电脑。',
-      action: { kind: 'elevate', id: 'virtualization', label: '一键开启（需管理员）' },
+      title: t('preflight.whpx-off.title'),
+      detail: t('preflight.whpx-off.detailInstaller'),
+      action: { kind: 'elevate', id: 'virtualization', label: t('preflight.whpx-off.labelInstaller') },
     });
   }
 
@@ -322,20 +406,20 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     add({
       key: 'accel-ok',
       level: 'ok',
-      title: `硬件加速可用（${v.accelKind === 'aehd' ? 'AEHD' : 'WHPX'}）`,
-      detail: '启动会走硬件加速；下面的配置按这台机器的显卡与内存推荐。',
+      title: t('preflight.accel-ok.title', [v.accelKind === 'aehd' ? 'AEHD' : 'WHPX']),
+      detail: t('preflight.accel-ok.detail'),
       action: null,
     });
   } else {
     add({
       key: 'accel-off',
       level: 'warn',
-      title: '当前没有可用的硬件加速',
+      title: t('preflight.accel-off.title'),
       detail: edition === 'installer' && v.vtFirmware !== false
-        ? '可以装 AEHD 驱动（需管理员），或先开「虚拟机监控程序平台」后重启；两者都不行就只能软件模拟。'
-        : '会先用软件模拟保证能跑；速度比硬件加速慢 5~10 倍。',
+        ? t('preflight.accel-off.detailInstaller')
+        : t('preflight.accel-off.detailPlain'),
       action: edition === 'installer' && v.vtFirmware !== false
-        ? { kind: 'elevate', id: 'accel', label: '安装 AEHD 驱动（需管理员）' }
+        ? { kind: 'elevate', id: 'accel', label: t('preflight.accel-off.label') }
         : null,
     });
   }
@@ -345,20 +429,20 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     add({
       key: 'gpu-unknown',
       level: 'warn',
-      title: '读不到显卡信息',
-      detail: '可能是远程桌面 / 虚拟机 / 驱动异常。渲染后端交给自动降级链处理。',
+      title: t('preflight.gpu-unknown.title'),
+      detail: t('preflight.gpu-unknown.detail'),
       action: null,
     });
   } else {
-    const integrated = /radeon\s+(graphics|vega)|uhd|iris|hd\s+graphics|vega/i.test(gpu.name);
+    const integrated = /radeon\s+(graphics|vega)|uhd|iris|hd\s+graphics|vega|核芯显卡|内蔵グラフィックス/i.test(gpu.name);
     const vram = gpu.vramMB
-      ? `${(gpu.vramMB / 1024).toFixed(1)} GB 显存${integrated ? '（核显，其余走共享内存）' : ''}`
-      : '显存未知';
+      ? t('preflight.vram', [(gpu.vramMB / 1024).toFixed(1), integrated ? t('preflight.vramIntegrated') : ''])
+      : t('preflight.vramUnknown');
     add({
       key: 'gpu-info',
       level: 'ok',
       title: `${gpu.name}`,
-      detail: `${vram}${gpu.driverVersion ? ` · 驱动 ${gpu.driverVersion}` : ''}${gpu.driverDate ? `（${gpu.driverDate}）` : ''}`,
+      detail: `${vram}${gpu.driverVersion ? t('preflight.driverVersion', [gpu.driverVersion]) : ''}${gpu.driverDate ? t('preflight.driverDate', [gpu.driverDate]) : ''}`,
       action: null,
     });
     const old = /^(19|20)\d{2}-\d{2}-\d{2}$/.test(gpu.driverDate || '')
@@ -367,8 +451,8 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
       add({
         key: 'gpu-driver-old',
         level: 'warn',
-        title: '显卡驱动比较旧',
-        detail: `驱动日期 ${gpu.driverDate}（约 ${Math.floor(old)} 年前）。老驱动是「起来后黑屏 / 花屏」的常见原因，建议去厂商官网更新。`,
+        title: t('preflight.gpu-driver-old.title'),
+        detail: t('preflight.gpu-driver-old.detail', [gpu.driverDate, Math.floor(old)]),
         action: null,
       });
     }
@@ -377,20 +461,20 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
   // ---- 5. 内存 / 磁盘 / 系统版本 ----
   const total = Number(mem.totalMB) || 0;
   if (!total) {
-    add({ key: 'mem-unknown', level: 'warn', title: '读不到物理内存', detail: '', action: null });
+    add({ key: 'mem-unknown', level: 'warn', title: t('preflight.mem-unknown.title'), detail: '', action: null });
   } else if (total < 6144) {
     add({
       key: 'mem-low',
       level: 'warn',
-      title: `内存偏小（${(total / 1024).toFixed(1)} GB）`,
-      detail: '安卓虚拟机最多只能分 2 GB、2 核，画质降到 540×960，并建议关掉浏览器标签页再开应用。',
+      title: t('preflight.mem-low.title', [(total / 1024).toFixed(1)]),
+      detail: t('preflight.mem-low.detail'),
       action: null,
     });
   } else {
     add({
       key: 'mem-ok',
       level: 'ok',
-      title: `物理内存 ${(total / 1024).toFixed(0)} GB`,
+      title: t('preflight.mem-ok.title', [(total / 1024).toFixed(0)]),
       detail: '',
       action: null,
     });
@@ -401,8 +485,72 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
     add({
       key: 'os-old',
       level: 'warn',
-      title: `Windows 版本较旧（build ${build}）`,
-      detail: 'Apknative 最低支持 Windows 10 2004（build 19041）。更旧的系统上 emulator 可能直接退出。',
+      title: t('preflight.os-old.title', [build]),
+      detail: t('preflight.os-old.detail'),
+      action: null,
+    });
+  }
+
+  // ---- 6. 换一台机器才会暴露的环境问题 ----
+  // 这些项在开发机上永远是「正常」，只有装到别人的 PC 上才可能触发；
+  // 提前在体检里说清楚，比让用户拿着「启动失败」去猜要好。
+
+  // 6.1 ARM64 Windows（骁龙本 / 部分二合一）
+  const arch = String(hw.arch || process.arch).toLowerCase();
+  if (/arm64|aarch64/.test(arch)) {
+    add({
+      key: 'arch-arm',
+      level: 'warn',
+      title: t('preflight.arch-arm.title'),
+      detail: t('preflight.arch-arm.detail'),
+      action: null,
+    });
+  }
+
+  // 6.2 内存完整性（HVCI）会拦下 AEHD 内核驱动
+  //     WHPX 不受影响，所以已经跑在 WHPX 上就不用吓用户。
+  const hvci = hw.security ? hw.security.hvci : null;
+  if (hvci === true && !(v.accelOk && v.accelKind === 'whpx')) {
+    add({
+      key: 'hvci-on',
+      level: 'warn',
+      title: t('preflight.hvci-on.title'),
+      detail: t('preflight.hvci-on.detail'),
+      action: null,
+    });
+  }
+
+  // 6.3 数据目录所在卷：ext4 镜像 + 快照要求本地 NTFS
+  const disk = hw.disk || {};
+  const fsName = String(disk.fileSystem || '').toUpperCase();
+  const netOrRemovable = disk.driveType === 4 || disk.driveType === 2 || disk.unc === true;
+  const badFs = fsName && !/^(NTFS|REFS)$/.test(fsName);
+  if (netOrRemovable || badFs) {
+    const what = disk.unc
+      ? t('preflight.disk-fs.network')
+      : (disk.driveType === 4
+        ? t('preflight.disk-fs.network')
+        : disk.driveType === 2 ? t('preflight.disk-fs.removable') : fsName);
+    const where = disk.unc
+      ? t('preflight.disk-fs.unc')
+      : t('preflight.disk-fs.drive', [disk.letter || 'C']);
+    add({
+      key: 'disk-fs',
+      level: 'warn',
+      title: t('preflight.disk-fs.title'),
+      detail: t('preflight.disk-fs.detail', [where, what]),
+      action: null,
+    });
+  }
+
+  // 6.4 中文/非 ASCII 数据目录，且 8.3 短名被系统关掉
+  const dp = hw.dataPath || {};
+  if (dp.nonAscii && !dp.shortOk) {
+    add({
+      key: 'path-nonascii',
+      level: 'bad',
+      title: t('preflight.path-nonascii.title'),
+      detail: t('preflight.path-nonascii.detail'),
       action: null,
     });
   }
@@ -425,12 +573,12 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
   // 给这台机器生成一份驱动：以后每次开机都按它来，不用重复体检
   const vendor = gpu.vendor && gpu.vendor !== 'unknown' ? gpu.vendor : 'unknown';
   const driver = {
-    format: 'apknative-driver/1',
+    format: 'apkstart-driver/1',
     id: `auto-${vendor}-${build || 'x'}`.toLowerCase().replace(/[^a-z0-9._-]/g, '-'),
-    name: `本机自动配置（${gpu.name || vendor}）`,
+    name: t('preflight.driverName', [gpu.name || vendor]),
     version: '1.0.0',
-    author: 'Apknative 体检',
-    description: `由「本机体检 · 自动配置」生成：${gpuRec.why}。${v.accelOk ? '硬件加速可用。' : '当前无硬件加速。'}`,
+    author: t('preflight.driverAuthor'),
+    description: t('preflight.driverDescription', [gpuRec.why, v.accelOk ? t('preflight.driverAccelOk') : t('preflight.driverAccelNone')]),
     priority: 5,
     match: {
       platform: [hw.platform || process.platform],
@@ -449,10 +597,10 @@ function evaluate({ hw = {}, settings = {}, edition = 'installer' } = {}) {
   const warn = items.filter((i) => i.level === 'warn').length;
   const level = bad ? 'bad' : warn ? 'warn' : 'good';
   const summary = bad
-    ? `发现 ${bad} 项必须先处理（${items.filter((i) => i.level === 'bad').map((i) => i.title).join('、')}）`
+    ? t('preflight.summary.bad', [bad, items.filter((i) => i.level === 'bad').map((i) => i.title).join(t('list.sepComma'))])
     : warn
-      ? `有 ${warn} 项建议优化（${items.filter((i) => i.level === 'warn').map((i) => i.title).join('、')}）`
-      : '这台机器可以直接跑硬件加速，配置已经是最优';
+      ? t('preflight.summary.warn', [warn, items.filter((i) => i.level === 'warn').map((i) => i.title).join(t('list.sepComma'))])
+      : t('preflight.summary.good');
 
   return {
     level,
@@ -470,4 +618,6 @@ module.exports = {
   recommendResources,
   recommendGpu,
   psJson,
+  diskLetterOf,
+  probeDataPath,
 };

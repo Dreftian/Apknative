@@ -107,13 +107,13 @@ node build/msix.js --sign          # genera el certificado autofirmado e intenta
 # Si el paso anterior indica que signtool no está disponible, firma a mano con el del SDK:
 & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe" `
   sign /fd SHA256 /a /f dist\store\Apknative-test.pfx /p 'Apknative!test' `
-  dist\store\Apknative_1.0.0.0_x64.msix
+  dist\store\Apknative_1.0.1.0_x64.msix
 
 # Confiar en el certificado desde PowerShell como administrador (una sola vez)
 Import-PfxCertificate -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' `
   -FilePath 'dist\store\Apknative-test.pfx' `
   -Password (ConvertTo-SecureString 'Apknative!test' -Force -AsPlainText)
-Add-AppxPackage -Path 'dist\store\Apknative_1.0.0.0_x64.msix'
+Add-AppxPackage -Path 'dist\store\Apknative_1.0.1.0_x64.msix'
 ```
 
 Desinstalar: `Get-AppxPackage -Name RoutineMiku.ApkStart | Remove-AppxPackage`

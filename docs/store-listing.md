@@ -1,4 +1,4 @@
-# Materiales de envío a Microsoft Store (Apknative 1.0.0)
+# Materiales de envío a Microsoft Store (Apknative 1.0.1)
 
 > Este archivo sirve para copiar y pegar directamente en los formularios de Partner Center. El paquete, los iconos y el manifiesto los generan los scripts; solo «registrar cuenta → reservar nombre → subir → enviar a certificación» debe hacerse a mano en la web.
 
@@ -11,7 +11,7 @@
 | Product name | `Apknative` |
 | Category | Developer tools → Utilities & tools (alternativa: Productivity) |
 | Price | Free (gratis) |
-| Package | `dist/store/Apknative_1.0.0.0_x64.msix` (x64, ~1,5 GB) |
+| Package | `dist/store/Apknative_1.0.1.0_x64.msix` (x64, ~1,5 GB) |
 | Idiomas admitidos | Español (Latinoamérica) / English (United States), opcional |
 | Sitio web | https://github.com/Dreftian/Apknative |
 | Correo de soporte | <!-- escribe tu correo --> |
@@ -22,15 +22,10 @@
 ### Novedades de esta versión (Partner Center → **What's new in this version**, copiar y pegar)
 
 ```
-1.0.0:
-· Nueva etapa como Apknative: interfaz en español latinoamericano por defecto y 8 idiomas disponibles con cambio en caliente.
-· Micrófono del equipo disponible para apps de voz, llamadas y grabación; se activa o desactiva en Configuración → Rendimiento y recursos.
-· Preferencia de GPU: prioriza la GPU dedicada o la integrada, muestra si la selección se aplicó y mantiene la degradación automática ante fallos.
-· Diagnóstico más preciso del traductor ARM y de las apps con detección antiemulador: se informa la limitación real de compatibilidad en lugar de sugerir un reinicio inútil.
-· Manual integrado con tutoriales que se abren según el error detectado; autodiagnóstico de runtime, permisos adb, disco, partición de datos, instantáneas y ajustes.
-· Ventanas nativas multi-app (experimental) para mantener varias apps abiertas y recuperar su estado; Configuración con búsqueda y categorías.
-· Actualizaciones incrementales de la versión portable desde GitHub Releases; la versión de Microsoft Store se actualiza desde la Store.
-· Correcciones de audio, arranque, orientación de pantalla y escalado en monitores al 125 % / 150 %.
+1.0.1:
+· Corregido el fallo que dejaba la partición de datos en 64 MB y bloqueaba la instalación de APK: ahora se comprueba el sistema de archivos, se repara con e2fsck y se valida el tamaño real antes de continuar.
+· Incorpora todo lo nuevo de ApkStart 0.6.6: recuperación al retomar un emulador en segundo plano, ampliación de /data hasta 1 TB sin cortes por tiempo de espera y aviso claro cuando el disco del directorio de datos no está conectado.
+· Manual integrado actualizado con las secciones de Magisk y migración del directorio de datos; el idioma del manual sigue al de la interfaz (español, inglés o chino).
 ```
 
 ---
@@ -183,7 +178,7 @@ Notas:
    ```powershell
    node build/msix.js --identity "<Identity/Name>" --publisher "<Identity/Publisher>"
    ```
-4. **Packages** → sube `dist/store/Apknative_1.0.0.0_x64.msix` y espera a que pase la validación.
+4. **Packages** → sube `dist/store/Apknative_1.0.1.0_x64.msix` y espera a que pase la validación.
 5. **Store listing** → completa las secciones 2 a 5, sube las capturas y elige la categoría.
 6. **Pricing and availability** → Free; mercados: Latinoamérica + global.
 7. **Submission options** → pega las notas de certificación de la sección 6.

@@ -229,16 +229,16 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); 
     assert(/^image\.sysdir\.1=\S*system-images\//m.test(cfg), 'image.sysdir.1 缺失');
   });
 
-  await test('安装失败原因翻译：NO_MATCHING_ABIS 给出中文指引', async () => {
+  await test('安装失败原因翻译：NO_MATCHING_ABIS 给出可读指引', async () => {
     const { friendlyInstallError } = require('../src/core/adb');
     const out = friendlyInstallError(
       'Performing Streamed Install\nadb.exe: failed to install x.apk: '
       + 'Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]',
     );
-    assert(out.includes('ARM 原生库'), `应解释 ARM 原生库问题：${out}`);
+    assert(/bibliotecas nativas ARM|ARM 原生库/.test(out), `应解释 ARM 原生库问题：${out}`);
     assert(out.includes('INSTALL_FAILED_NO_MATCHING_ABIS'), '应保留原始错误码');
     const other = friendlyInstallError('Failure [INSTALL_FAILED_INVALID_APK: x]');
-    assert(other.includes('损坏') || other.includes('不完整'), `未知错误也应可读：${other}`);
+    assert(/dañado|incompleto|损坏|不完整/.test(other), `未知错误也应可读：${other}`);
   });
 
   await test('镜像校验：区分有效 ISO9660 / 损坏 / 未下完', async () => {
@@ -327,18 +327,36 @@ function assert(cond, msg) { if (!cond) throw new Error(msg || '断言失败'); 
         sock.write('ok\r\n(qemu) ');
       });
     });
-    await new Promise((r) => srv.listen(5556, '127.0.0.1', r));
-
-    const rt = new Runtime(TMP);
-    await rt.monitorCmd('system_powerdown');
-    assert(srv.lastCmd === 'system_powerdown', `实际收到: ${srv.lastCmd}`);
-    await new Promise((r) => srv.close(r));
+    await new Promise((resolve, reject) => {
+      srv.once('error', reject);
+      srv.listen(0, '127.0.0.1', resolve);
+    });
+    // 测试使用临时端口，避免与用户正在运行的模拟器占用的 5556 冲突。
+    const connect = net.connect;
+    net.connect = (options, ...args) => connect.call(net, {
+      ...options, port: srv.address().port,
+    }, ...args);
+    try {
+      const rt = new Runtime(TMP);
+      await rt.monitorCmd('system_powerdown');
+      assert(srv.lastCmd === 'system_powerdown', `实际收到: ${srv.lastCmd}`);
+    } finally {
+      net.connect = connect;
+      await new Promise((resolve) => srv.close(resolve));
+    }
   });
 
   await test('未安装系统时 ensure 返回 needsSetup', async () => {
     store.saveSettings({ runtime: { installed: false }, engine: { mode: 'builtin' } });
     const rt = new Runtime(TMP);
-    // 用假 adb 保证 isOnline 快速失败
+    // 隔离真实 adb / 模拟器，保证测试只覆盖未部署的环境。
+    rt.client = () => ({ isOnline: async () => false, devices: async () => [] });
+    rt.adoptExisting = async () => null;
+    rt.emulator.running = () => false;
+    rt.provisioner.materializeImages = async () => {};
+    rt.provisioner.checkEnv = async () => ({
+      adb: { ok: false }, emulator: { ok: false }, sysimg: { ok: false },
+    });
     const r = await rt.ensure({ onLog: () => {} });
     assert(r.ok === false, '不应就绪');
     assert(['provision', 'install'].includes(r.needsSetup), `needsSetup=${r.needsSetup}`);

@@ -1,6 +1,6 @@
 # Apknative · Manual de uso y solución de problemas
 
-> Versión: v1.0.0 · Plataforma: Windows 10/11 x64 · Actualizado: 2026-11-22
+> Versión: v1.0.1 · Plataforma: Windows 10/11 x64 · Actualizado: 2026-12-03
 >
 > Apknative es un ejecutor de aplicaciones Android para Windows: **instala apps Android como si fueran programas nativos de Windows, las pone en el escritorio y las abre con doble clic.**
 > Este manual explica primero cómo usarlo y después ofrece soluciones ordenadas por «síntoma». Todos los pasos corresponden a botones y menús que existen en la aplicación.
@@ -75,7 +75,7 @@ Las descargas se publican en GitHub Releases:
 | **Instalador** | `Apknative-v*-Setup.exe` (unos 1.3 GB) | Quieres accesos directos en el escritorio y el menú Inicio, además de una entrada de desinstalación. |
 | **Portable ligera** | `Apknative-v*-win64-portable.zip` (96 MiB, ~227 MB descomprimida) | Solo quieres probar; el entorno se descarga en el primer inicio. |
 
-> ⚠️ **Usa siempre la versión más reciente (v1.0.0)**. Las versiones antiguas (0.5.x y anteriores) no incluyen el entorno y buscan o descargan 1.5 GB en cada inicio, o usan la ventana integrada por defecto: de ahí vienen los típicos «va muy lento», «no abre» y «aparece una ventana con un botón de rotación». Si actualizas desde una versión antigua, confirma que los iconos del escritorio apunten a la carpeta del programa nuevo.
+> ⚠️ **Usa siempre la versión más reciente (v1.0.1)**. Las versiones antiguas (0.5.x y anteriores) no incluyen el entorno y buscan o descargan 1.5 GB en cada inicio, o usan la ventana integrada por defecto: de ahí vienen los típicos «va muy lento», «no abre» y «aparece una ventana con un botón de rotación». Si actualizas desde una versión antigua, confirma que los iconos del escritorio apunten a la carpeta del programa nuevo.
 
 ### 2.2 Qué ocurre en el primer inicio
 
@@ -138,12 +138,12 @@ La configuración se organiza en ocho categorías y tiene un buscador en la part
 | General y instalación | Entorno y ambiente, configuración en un clic, inicio automático, uso de disco y limpieza |
 | Pantalla y ventana | Modo de pantalla, pantalla completa automática, orientación, diseño de tableta, modo de ventana |
 | Controles y entrada | Botones del mouse, asignación de teclado |
-| Rendimiento y recursos | Estrategia de recursos, preferencia de GPU (dedicada/integrada), micrófono, calidad, partición de datos, idioma del sistema, instantáneas, precalentamiento |
+| Rendimiento y recursos | Estrategia de recursos, preferencia de GPU (dedicada/integrada), micrófono, calidad, partición de datos (hasta 1 TB), idioma del sistema, instantáneas, precalentamiento |
 | Red | Actualizaciones y fuentes de descarga, espejos de aceleración, número de hilos |
 | Diagnóstico y reparación | Revisión del equipo, controladores/parches de compatibilidad, detección automática |
-| Integración y archivos | Escritorio y apps, intercambio de archivos, integración con el sistema |
+| Integración y archivos | Directorio general de datos (migración con un clic), escritorio y apps, intercambio de archivos, integración con el sistema |
 | Actualizaciones y Acerca de | Actualizaciones del software, Acerca de |
-| Laboratorio | Ventanas nativas múltiples (experimental), cantidad de apps en segundo plano |
+| Laboratorio | Root con Magisk (experimental), ventanas nativas múltiples (experimental), cantidad de apps en segundo plano |
 
 > **Laboratorio · Multiapp (experimental)**: al activarlo, una app nueva ya no cierra la anterior; varias apps pueden quedar en segundo plano, volver cuando quieras y conservar la sesión. Como el entorno de Android solo tiene una ventana de emulador, en cada momento sigue habiendo una sola app visible en primer plano; no son ventanas realmente en paralelo. Activarlo aumenta el consumo de memoria. Viene desactivado; si buscas estabilidad, puedes ignorarlo.
 
@@ -317,7 +317,7 @@ Apknative traduce al español el error original en inglés. Consulta la tabla:
 
 **¿Ves «Error de instalación» en rojo pero el texto dice que se reintentará tras cambiar a la imagen de compatibilidad?**
 
-Es un error de visualización de versiones anteriores: el archivo de imagen estaba en el disco, pero se reutilizaba un entorno antiguo sin la capa de traducción, se omitía el reintento y se informaba del fallo, mientras el texto seguía diciendo que se estaba reintentando. **No estabas usando el código más reciente; actualiza a la compilación actual de v1.0.0** (la versión de este manual ya lo corrige: antes de instalar se comprueba la capacidad real de traducción del entorno, no solo si existe el archivo de imagen; `NO_MATCHING_ABIS` siempre activa el cambio de imagen, el reinicio y la limpieza de instantáneas antiguas antes de reinstalar; si vuelve a fallar, lo informa con sinceridad y ya no dice que está reintentando). Después de actualizar, instala otra vez.
+Es un error de visualización de versiones anteriores: el archivo de imagen estaba en el disco, pero se reutilizaba un entorno antiguo sin la capa de traducción, se omitía el reintento y se informaba del fallo, mientras el texto seguía diciendo que se estaba reintentando. **No estabas usando el código más reciente; actualiza a la compilación actual de v1.0.1** (la versión de este manual ya lo corrige: antes de instalar se comprueba la capacidad real de traducción del entorno, no solo si existe el archivo de imagen; `NO_MATCHING_ABIS` siempre activa el cambio de imagen, el reinicio y la limpieza de instantáneas antiguas antes de reinstalar; si vuelve a fallar, lo informa con sinceridad y ya no dice que está reintentando). Después de actualizar, instala otra vez.
 
 > Prueba real: Hongguo Free Short Drama (`com.phoenix.read`, solo arm64-v8a) se instala, entra en el feed de recomendaciones y reproduce video con la imagen de Android 14 y la capa de traducción nueva. El entorno actual tiene `ro.product.cpu.abilist` = `x86_64,arm64-v8a`, así que la capa de traducción está activa.
 
@@ -351,8 +351,8 @@ Estos problemas casi siempre apuntan al **punto de entrada o a la toma de contro
 
 **① Confirma que usas el programa nuevo**
 
-- Mira el inicio del registro `%APPDATA%\apknative\logs\app.log`: debe decir `start v1.0.0`. Si muestra `v0.5.x`, los iconos del escritorio o del menú Inicio apuntan a la carpeta antigua.
-- Las versiones antiguas (0.5.x) no incluyen el entorno y usan la ventana integrada por defecto → «muy lento + ventana contenedora con botón de rotación». Cambia a v1.0.0 y apunta los accesos directos al `Apknative.exe` nuevo.
+- Mira el inicio del registro `%APPDATA%\apknative\logs\app.log`: debe decir `start v1.0.1`. Si muestra `v0.5.x`, los iconos del escritorio o del menú Inicio apuntan a la carpeta antigua.
+- Las versiones antiguas (0.5.x) no incluyen el entorno y usan la ventana integrada por defecto → «muy lento + ventana contenedora con botón de rotación». Cambia a v1.0.1 y apunta los accesos directos al `Apknative.exe` nuevo.
 
 **② Ten expectativas realistas sobre el tiempo de arranque**
 
@@ -366,6 +366,18 @@ Si en el registro aparecen `attach failed` o `emu:0`, el proxy de ventanas no en
 **④ Restablecer los datos de Android (último recurso)**
 
 Configuración → General y instalación → **Restablecer datos de Android** (pide una segunda confirmación). Borra las apps y los datos instalados, pero conserva el sistema; la lista de apps se mantiene y al abrirlas se reinstalan. Sirve para daños en la partición de datos y para los casos en que `/data` no se monta y la app no abre.
+
+**⑤ Comprueba que la partición de datos tiene el tamaño real**
+
+Si el registro muestra `resize2fs 失败` o `扩容 userdata 失败`, o el inicio falla siempre con un mensaje de tiempo de espera, puede que el archivo de datos tenga 16 GB pero el sistema de archivos solo 64 MB. Eso ocurre tras un cierre forzado: el sistema de archivos queda marcado con error y `resize2fs` se niega a trabajar.
+
+Desde 1.0.1 Apknative lo repara solo: ejecuta `e2fsck`, reintenta la ampliación, verifica el tamaño real y, si la partición es demasiado pequeña para arrancar, la reconstruye. Para comprobarlo a mano, en una consola con el entorno parado:
+
+```
+adb shell df -h /data
+```
+
+Debe mostrar un tamaño parecido al configurado en Configuración → Rendimiento y recursos → Partición de datos de Android. Si sigue en 64 MB, exporta el informe de diagnóstico (5.3) y adjunta las últimas líneas de `%APPDATA%\apknative\logs\emulator.log`.
 
 ---
 
@@ -472,7 +484,7 @@ La interfaz de Apknative está disponible en **ocho idiomas: chino simplificado,
 - **Primera apertura**: en una instalación nueva aparece un selector de idioma con **Español** preseleccionado; se aplica al instante. Si actualizas desde una versión anterior, no aparece y el idioma se mantiene.
 - **Cambiar cuando quieras**: Configuración → General y instalación → **Idioma de la interfaz**; al elegir, toda la interfaz se traduce al momento, sin reiniciar ni interrumpir la app en ejecución.
 - **Seguir el sistema**: elige según el idioma de Windows; si no lo reconoce, usa español.
-- El idioma de la interfaz solo afecta las ventanas, la configuración y los avisos de Apknative; **el idioma del sistema Android** es otra cosa y se ajusta en Configuración → Runtime y entorno → Idioma del sistema. El manual integrado está en español y no cambia con el idioma de la interfaz.
+- El idioma de la interfaz solo afecta las ventanas, la configuración y los avisos de Apknative; **el idioma del sistema Android** es otra cosa y se ajusta en Configuración → Runtime y entorno → Idioma del sistema. El manual integrado sigue el idioma de la interfaz: español, inglés o chino.
 
 ### 6.12 Usar una imagen del sistema descargada por tu cuenta
 
@@ -484,6 +496,35 @@ La imagen predeterminada la prepara Apknative automáticamente. Si ya descargast
 4. Borra el campo para volver a la imagen integrada.
 
 > Nota: la imagen personalizada debe ser compatible con la arquitectura x86_64; cambiar de imagen equivale a cambiar de sistema, así que las apps y los datos guardados pueden ser incompatibles y el primer inicio reconstruye los datos automáticamente (las apps hay que reinstalarlas).
+
+### 6.13 Root con Magisk (experimental)
+
+Si necesitas root o `su` para depurar (capturar certificados HTTPS del sistema, Frida, analizar el runtime), puedes usar Magisk. El emulador de Android no tiene un `boot.img` que se pueda flashear con fastboot como un teléfono real, así que Apknative usa el método de **parchear el ramdisk**:
+
+1. **Prepara la imagen parcheada**: en cualquier dispositivo Android, usa la app de Magisk para parchear el `ramdisk.img` (Magisk → Instalar → Parchear un archivo, elige `ramdisk.img`) y exporta el archivo resultante. Apknative **no descarga ni modifica** ningún archivo de Magisk; debes prepararlo tú.
+2. **Configúralo**: Configuración → Laboratorio → activa **Root con Magisk** y selecciona el `ramdisk.img` parcheado en «ramdisk.img parcheado con Magisk». La página indica si el formato del archivo es válido.
+3. **Aplícalo**: guarda y **reinicia por completo el entorno de Android** (o cierra y vuelve a abrir Apknative). La primera carga del nuevo ramdisk hará un arranque en frío y descartará la instantánea anterior; es normal, y evita que un estado de memoria antiguo entre en conflicto con el nuevo ramdisk.
+4. **Comprueba**: pulsa «Comprobar el estado de root»; mostrará la versión de Magisk o si `su` está disponible.
+
+> Aviso: el root conlleva riesgos de seguridad y compatibilidad; algunas apps (banca, juegos con anticheat) pueden negarse a ejecutarse. Úsalo solo para desarrollo y depuración. Si algo falla, desactiva el interruptor y borra la ruta del ramdisk para volver al modo normal. Esta función es experimental: haz copia de seguridad de tus datos importantes.
+
+### 6.14 Migración del directorio de datos y particiones de hasta 1 TB
+
+**Migrar el directorio de datos con un clic.** Antes, cambiar el «directorio del entorno» a D: dejaba `settings.json`, la lista de apps, los APK y los iconos en C:, que seguía llenándose. Ahora se puede trasladar todo:
+
+1. Configuración → Archivos y carpetas → **Directorio general de datos de la aplicación**, pulsa «Examinar» y elige un directorio nuevo (por ejemplo, `D:\ApknativeData`).
+2. Pulsa «Migrar a este directorio» y confirma: Apknative copiará **todos los datos de una vez** al nuevo directorio.
+3. **Cierra por completo y vuelve a abrir Apknative** para que se aplique. El directorio anterior se conserva como copia de seguridad; cuando compruebes que todo funciona, puedes borrarlo manualmente para liberar espacio en C:.
+
+> La migración copia, no mueve: si falla a medias no se pierden datos. Si el directorio de destino ya contiene datos de Apknative, se rechaza para no sobrescribirlos; elige primero una carpeta vacía.
+
+> **¿Y si el disco del directorio de datos no está conectado?** Si lo pusiste en un disco extraíble o en una unidad de red y arrancas sin él, Apknative lo explica con un aviso: sigue usando temporalmente el directorio predeterminado y te indica dónde están los datos originales. Estos no se han borrado; vuelve a conectar el disco y reinicia. Mientras tanto, no reinstales apps en el directorio temporal o acabarás con dos copias de los datos.
+
+**Particiones de datos de hasta 1 TB.** La partición de datos de Android admite ahora **256, 512 y 1024 GB (1 TB)**; antes el máximo era 128 GB. Es una imagen dispersa: crece según lo que se escriba, así que elegir 1024 GB no ocupa 1 TB de inmediato. Aun así, se respeta el límite de espacio libre del disco (no se permite llenarlo por completo).
+
+- La ampliación se hace **en el sitio** y conserva las apps instaladas y las partidas: Configuración → Rendimiento y recursos → Partición de datos de Android → «Ampliar ahora».
+- Si usas el inicio rápido con disco diferencial, la ampliación en el sitio no puede aplicarse; en ese caso hay que «Restablecer datos de Android» y reconstruir con la nueva capacidad (se borran las apps instaladas).
+- Desde 1.0.1, si la partición se queda atascada en 64 MB por un cierre forzado, Apknative ejecuta `e2fsck`, reintenta la ampliación, verifica el tamaño real y, si es inservible, reconstruye `/data` (ver 6.5).
 
 ---
 
@@ -509,6 +550,8 @@ Apknative.exe --launch <paquete>       Inicia la app directamente (es lo que usa
 | Registros / informes de diagnóstico | `%APPDATA%\apknative\logs\` |
 | Carpeta compartida Windows ↔ Android | `%USERPROFILE%\ApknativeShared` ↔ `/sdcard/ApknativeShared` |
 
+> El directorio general de datos puede cambiarse con «Configuración → Integración y archivos → Directorio general de datos». La ubicación activa se guarda en `%APPDATA%\apknative\data-dir.txt`; si el disco no está disponible, Apknative avisa y usa el directorio predeterminado sin borrar nada (ver 6.14).
+>
 > «Restablecer datos de Android» solo borra la capa de datos de usuario; la imagen del sistema y los archivos APK se conservan. Actualizar la aplicación no borra el entorno, las apps instaladas ni las instantáneas.
 >
 > Conviene dejar espacio libre en C:: la imagen extraída + la partición de datos + las instantáneas pueden sumar varios GB. Si falta espacio, la instalación o el inicio pueden fallar.
@@ -523,10 +566,10 @@ Cuando reportes un problema, adjunta estas tres cosas: aceleran mucho la localiz
 
 1. **Informe de diagnóstico**: Configuración → Diagnóstico y reparación → Exportar informe de diagnóstico;
 2. **Las últimas 20 líneas de app.log**: `%APPDATA%\apknative\logs\app.log`;
-3. **Tu versión y formato**: por ejemplo, «Microsoft Store 1.0.0» o «Portable completa 1.0.0».
+3. **Tu versión y formato**: por ejemplo, «Microsoft Store 1.0.1» o «Portable completa 1.0.1».
 
 - GitHub: [github.com/Dreftian/Apknative](https://github.com/Dreftian/Apknative) (Issues / Releases)
 
 ---
 
-*Este manual corresponde a v1.0.0 y se actualiza con cada versión. Si el texto de la interfaz difiere ligeramente de lo aquí descrito, prevalece lo que muestre la aplicación.*
+*Este manual corresponde a v1.0.1 y se actualiza con cada versión. Si el texto de la interfaz difiere ligeramente de lo aquí descrito, prevalece lo que muestre la aplicación.*
