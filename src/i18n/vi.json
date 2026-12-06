@@ -503,7 +503,6 @@
  "请检查网络后重试": "Hãy kiểm tra mạng rồi thử lại",
  "请等当前应用装完再继续。": "Vui lòng chờ ứng dụng hiện tại cài xong.",
  "请选择一个含 system.img 与 kernel-ranchu 的目录": "Vui lòng chọn thư mục chứa system.img và kernel-ranchu",
- "请重启 Apknative 使其生效。旧目录里的 apkstart.avd 可以整体搬到新目录，再删掉旧的。": "Hãy khởi động lại Apknative để áp dụng. Có thể chuyển nguyên apkstart.avd trong thư mục cũ sang thư mục mới rồi xóa bản cũ.",
  "请重启 Apknative 使其生效（旧数据不会自动搬移）": "Hãy khởi động lại Apknative để áp dụng (dữ liệu cũ không tự di chuyển)",
  "请重启电脑以获得最佳性能": "Hãy khởi động lại máy tính để có hiệu năng tốt nhất",
  "请重试": "Vui lòng thử lại",
@@ -594,5 +593,16 @@
  "（离线缓存，可能不是最新）": " (bộ nhớ đệm ngoại tuyến, có thể chưa mới nhất)",
  "当前镜像不支持自动切换系统语言，请在安卓设置 → 系统 → 语言里把「简体中文」拖到第一位。": "Hình ảnh hiện tại không thể tự đổi ngôn ngữ hệ thống. Trong Cài đặt Android → Hệ thống → Ngôn ngữ, kéo \"Tiếng Trung (Giản thể)\" lên đầu.",
  "自动切换未生效，已安排冷启动重试；若界面仍是英文，请在安卓语言设置里手动调整。": "Tự đổi không có hiệu lực; đã lên lịch thử lại bằng khởi động nguội. Nếu giao diện vẫn là tiếng Anh, hãy chỉnh ngôn ngữ hệ thống Android thủ công.",
- "打开安卓语言设置": "Mở cài đặt ngôn ngữ Android"
+ "打开安卓语言设置": "Mở cài đặt ngôn ngữ Android",
+ "横屏（立即生效）": "Ngang (áp dụng ngay)",
+ "竖屏（立即生效）": "Dọc (áp dụng ngay)",
+ "全局方向已设为「{0}」，请先在设置中改回「跟随应用」。": "Hướng toàn cục đang là “{0}”. Hãy đổi “Hướng màn hình” về “Theo ứng dụng” trong Cài đặt trước.",
+ "方向已切换为「{0}」": "Đã đổi hướng sang “{0}”",
+ "方向已恢复为跟随应用": "Đã đổi hướng về theo ứng dụng",
+ "横屏（当前）· 点击切换": "Ngang (hiện tại) · nhấp để đổi",
+ "竖屏（当前）· 点击切换": "Dọc (hiện tại) · nhấp để đổi",
+ "跟随应用（当前）· 点击切换": "Theo ứng dụng (hiện tại) · nhấp để đổi",
+ "横屏": "Ngang",
+ "竖屏": "Dọc",
+ "跟随应用": "Theo ứng dụng"
 }

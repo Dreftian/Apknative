@@ -566,6 +566,8 @@ const { AdbClient, friendlyInstallError, friendlyLaunchError } = require('../src
     const j = adb.indexOf('async resetDisplayOverrides(');
     const body = adb.slice(i, j);
     assert(!/wm size \d/.test(body), 'setOrientation 不得再设置 wm size 覆盖');
+    // 横屏启动后 am start 已经把应用放到前台，再按返回键会被游戏当成「退出」。
+    assert(!/input\s+keyevent\s+KEYCODE_BACK/.test(body), 'setOrientation 不得向前台应用发送返回键');
     // density 现在统一走 tabletDensity()（用户可在设置里关掉平板排版），
     // 但常量本身必须仍是 190（720 宽 → 606dp 才越过平板断点）。
     assert(/wm density \$\{tabletDensity\(\)\}/.test(body), 'density 只作为退化路径保留');

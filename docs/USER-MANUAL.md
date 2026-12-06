@@ -1,6 +1,6 @@
 # Apknative · Manual de uso y solución de problemas
 
-> Versión: v1.0.1 · Plataforma: Windows 10/11 x64 · Actualizado: 2026-12-03
+> Versión: v1.0.2 · Plataforma: Windows 10/11 x64 · Actualizado: 2026-12-06
 >
 > Apknative es un ejecutor de aplicaciones Android para Windows: **instala apps Android como si fueran programas nativos de Windows, las pone en el escritorio y las abre con doble clic.**
 > Este manual explica primero cómo usarlo y después ofrece soluciones ordenadas por «síntoma». Todos los pasos corresponden a botones y menús que existen en la aplicación.
@@ -56,7 +56,7 @@ Ventana del emulador = ventana de la app (título, icono, proporción vertical, 
 - 📁 **Datos compartidos**: `%USERPROFILE%\ApknativeShared` ↔ `/sdcard/ApknativeShared`, sincronización en ambos sentidos.
 - 🪶 **Entorno incluido**: no depende de MuMu, LDPlayer, WSA ni ningún otro emulador instalado en tu equipo.
 
-> Nota: Apknative es un fork en español de ApkStart, mantenido en el tiempo libre del autor, de código abierto, gratuito y sin anuncios. Es normal encontrar problemas; este manual existe para eso.
+> Nota: Apknative es un ejecutor de aplicaciones Android para Windows, mantenido en el tiempo libre del autor, de código abierto, gratuito y sin anuncios. Es normal encontrar problemas; este manual existe para eso.
 
 ---
 
@@ -75,7 +75,7 @@ Las descargas se publican en GitHub Releases:
 | **Instalador** | `Apknative-v*-Setup.exe` (unos 1.3 GB) | Quieres accesos directos en el escritorio y el menú Inicio, además de una entrada de desinstalación. |
 | **Portable ligera** | `Apknative-v*-win64-portable.zip` (96 MiB, ~227 MB descomprimida) | Solo quieres probar; el entorno se descarga en el primer inicio. |
 
-> ⚠️ **Usa siempre la versión más reciente (v1.0.1)**. Las versiones antiguas (0.5.x y anteriores) no incluyen el entorno y buscan o descargan 1.5 GB en cada inicio, o usan la ventana integrada por defecto: de ahí vienen los típicos «va muy lento», «no abre» y «aparece una ventana con un botón de rotación». Si actualizas desde una versión antigua, confirma que los iconos del escritorio apunten a la carpeta del programa nuevo.
+> ⚠️ **Usa siempre la versión más reciente (v1.0.2)**. Las versiones antiguas (0.5.x y anteriores) no incluyen el entorno y buscan o descargan 1.5 GB en cada inicio, o usan la ventana integrada por defecto: de ahí vienen los típicos «va muy lento», «no abre» y «aparece una ventana con un botón de rotación». Si actualizas desde una versión antigua, confirma que los iconos del escritorio apunten a la carpeta del programa nuevo.
 
 ### 2.2 Qué ocurre en el primer inicio
 
@@ -317,7 +317,7 @@ Apknative traduce al español el error original en inglés. Consulta la tabla:
 
 **¿Ves «Error de instalación» en rojo pero el texto dice que se reintentará tras cambiar a la imagen de compatibilidad?**
 
-Es un error de visualización de versiones anteriores: el archivo de imagen estaba en el disco, pero se reutilizaba un entorno antiguo sin la capa de traducción, se omitía el reintento y se informaba del fallo, mientras el texto seguía diciendo que se estaba reintentando. **No estabas usando el código más reciente; actualiza a la compilación actual de v1.0.1** (la versión de este manual ya lo corrige: antes de instalar se comprueba la capacidad real de traducción del entorno, no solo si existe el archivo de imagen; `NO_MATCHING_ABIS` siempre activa el cambio de imagen, el reinicio y la limpieza de instantáneas antiguas antes de reinstalar; si vuelve a fallar, lo informa con sinceridad y ya no dice que está reintentando). Después de actualizar, instala otra vez.
+Es un error de visualización de versiones anteriores: el archivo de imagen estaba en el disco, pero se reutilizaba un entorno antiguo sin la capa de traducción, se omitía el reintento y se informaba del fallo, mientras el texto seguía diciendo que se estaba reintentando. **No estabas usando el código más reciente; actualiza a la compilación actual de v1.0.2** (la versión de este manual ya lo corrige: antes de instalar se comprueba la capacidad real de traducción del entorno, no solo si existe el archivo de imagen; `NO_MATCHING_ABIS` siempre activa el cambio de imagen, el reinicio y la limpieza de instantáneas antiguas antes de reinstalar; si vuelve a fallar, lo informa con sinceridad y ya no dice que está reintentando). Después de actualizar, instala otra vez.
 
 > Prueba real: Hongguo Free Short Drama (`com.phoenix.read`, solo arm64-v8a) se instala, entra en el feed de recomendaciones y reproduce video con la imagen de Android 14 y la capa de traducción nueva. El entorno actual tiene `ro.product.cpu.abilist` = `x86_64,arm64-v8a`, así que la capa de traducción está activa.
 
@@ -351,8 +351,8 @@ Estos problemas casi siempre apuntan al **punto de entrada o a la toma de contro
 
 **① Confirma que usas el programa nuevo**
 
-- Mira el inicio del registro `%APPDATA%\apknative\logs\app.log`: debe decir `start v1.0.1`. Si muestra `v0.5.x`, los iconos del escritorio o del menú Inicio apuntan a la carpeta antigua.
-- Las versiones antiguas (0.5.x) no incluyen el entorno y usan la ventana integrada por defecto → «muy lento + ventana contenedora con botón de rotación». Cambia a v1.0.1 y apunta los accesos directos al `Apknative.exe` nuevo.
+- Mira el inicio del registro `%APPDATA%\apknative\logs\app.log`: debe decir `start v1.0.2`. Si muestra `v0.5.x`, los iconos del escritorio o del menú Inicio apuntan a la carpeta antigua.
+- Las versiones antiguas (0.5.x) no incluyen el entorno y usan la ventana integrada por defecto → «muy lento + ventana contenedora con botón de rotación». Cambia a v1.0.2 y apunta los accesos directos al `Apknative.exe` nuevo.
 
 **② Ten expectativas realistas sobre el tiempo de arranque**
 
@@ -556,7 +556,7 @@ Apknative.exe --launch <paquete>       Inicia la app directamente (es lo que usa
 >
 > Conviene dejar espacio libre en C:: la imagen extraída + la partición de datos + las instantáneas pueden sumar varios GB. Si falta espacio, la instalación o el inicio pueden fallar.
 
-> Compatibilidad con ApkStart: si vienes de la versión anterior y solo existe `%APPDATA%\apkstart`, Apknative reutiliza esa carpeta para no perder apps, configuración ni instantáneas. El AVD y las instantáneas conservan el identificador interno `apkstart.avd`; es solo un nombre de archivo heredado, no el nombre del producto. En la versión de Microsoft Store, la carpeta de datos es `%USERPROFILE%\Apknative` para evitar la redirección de AppData.
+> Compatibilidad de datos: si ya existía la carpeta de datos de una versión anterior, Apknative la reutiliza para no perder apps, configuración ni instantáneas. El AVD y las instantáneas conservan su identificador interno; es solo un nombre de archivo heredado, no el nombre del producto. En la versión de Microsoft Store, la carpeta de datos es `%USERPROFILE%\Apknative` para evitar la redirección de AppData.
 
 ---
 
@@ -572,4 +572,4 @@ Cuando reportes un problema, adjunta estas tres cosas: aceleran mucho la localiz
 
 ---
 
-*Este manual corresponde a v1.0.1 y se actualiza con cada versión. Si el texto de la interfaz difiere ligeramente de lo aquí descrito, prevalece lo que muestre la aplicación.*
+*Este manual corresponde a v1.0.2 y se actualiza con cada versión. Si el texto de la interfaz difiere ligeramente de lo aquí descrito, prevalece lo que muestre la aplicación.*

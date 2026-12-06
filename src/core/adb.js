@@ -1027,9 +1027,12 @@ class AdbClient {
       await this.shell(`wm set-ignore-orientation-request ${landscape ? 'true' : 'false'}`, { timeout: 15000 });
       // 打开 freeform / 忽略方向请求后，安卓会弹一次「See and do more」的引导框
       // （"Double-tap outside an app to reposition it…"）。它盖在应用上面，
-      // 用户以为程序坏了。这里预先把它标记为已确认，再兜底按一次返回。
+      // 用户以为程序坏了。这里预先把它标记为已确认即可。
+      //
+      // 不能再补按一次返回键：setOrientation 是在 am start 之后调用的，
+      // 这时前台已经是应用本身，KEYCODE_BACK 会被游戏当成「退出」，
+      // 弹出一个盖在画面上的 "Are you sure to quit the game?"。
       await this.shell('settings put secure freeform_mode_confirmations confirmed', { timeout: 10000 });
-      if (landscape) await this.shell('input keyevent KEYCODE_BACK', { timeout: 8000 });
       await this.shell(`wm density ${tabletDensity()}`, { timeout: 15000 });
       return true;
     } catch (_) {

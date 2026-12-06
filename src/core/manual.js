@@ -34,7 +34,7 @@ const TOPICS = Object.freeze({
  * 中文锚点；西班牙语手册按西班牙语标题生成锚点，所以按界面语言各取一套。
  */
 const ZH_ANCHORS = Object.freeze({
-  overview: 'apkstart-产品使用手册与问题解决方案',
+  overview: 'apknative-产品使用手册与问题解决方案',
   accel: '6-1-提示-未启用硬件加速-开机很慢',
   install: '6-2-安装失败-install_failed_',
   arm: '6-3-系统镜像没有-arm-转译层-arm-应用装不上或闪退',

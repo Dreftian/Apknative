@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('apknative', {
   createShortcut: (pkg) => invoke('app:shortcut', pkg),
   clearData: (pkg) => invoke('app:clearData', pkg),
   pin: (pkg, pinned) => invoke('app:pin', { pkg, pinned }),
-  setAppOrientation: (pkg, orientation) => invoke('app:setOrientation', { pkg, orientation }),
+  setAppOrientation: (pkg, orientation, apply) => invoke('app:setOrientation', { pkg, orientation, apply }),
   revealApk: (pkg) => invoke('app:revealApk', pkg),
   revealApkDir: () => invoke('apk:reveal'),
   openDir: () => invoke('dialog:openDir'),

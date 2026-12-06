@@ -1,4 +1,4 @@
-# Materiales de envío a Microsoft Store (Apknative 1.0.1)
+# Materiales de envío a Microsoft Store (Apknative 1.0.2)
 
 > Este archivo sirve para copiar y pegar directamente en los formularios de Partner Center. El paquete, los iconos y el manifiesto los generan los scripts; solo «registrar cuenta → reservar nombre → subir → enviar a certificación» debe hacerse a mano en la web.
 
@@ -11,7 +11,7 @@
 | Product name | `Apknative` |
 | Category | Developer tools → Utilities & tools (alternativa: Productivity) |
 | Price | Free (gratis) |
-| Package | `dist/store/Apknative_1.0.1.0_x64.msix` (x64, ~1,5 GB) |
+| Package | `dist/store/Apknative_1.0.2.0_x64.msix` (x64, ~1,5 GB) |
 | Idiomas admitidos | Español (Latinoamérica) / English (United States), opcional |
 | Sitio web | https://github.com/Dreftian/Apknative |
 | Correo de soporte | <!-- escribe tu correo --> |
@@ -22,10 +22,10 @@
 ### Novedades de esta versión (Partner Center → **What's new in this version**, copiar y pegar)
 
 ```
-1.0.1:
-· Corregido el fallo que dejaba la partición de datos en 64 MB y bloqueaba la instalación de APK: ahora se comprueba el sistema de archivos, se repara con e2fsck y se valida el tamaño real antes de continuar.
-· Incorpora todo lo nuevo de ApkStart 0.6.6: recuperación al retomar un emulador en segundo plano, ampliación de /data hasta 1 TB sin cortes por tiempo de espera y aviso claro cuando el disco del directorio de datos no está conectado.
-· Manual integrado actualizado con las secciones de Magisk y migración del directorio de datos; el idioma del manual sigue al de la interfaz (español, inglés o chino).
+1.0.2:
+• Orientación por aplicación: botones Seguir app / Horizontal / Vertical en cada tarjeta y en el menú de la bandeja. La elección se recuerda y, si la app está abierta, se aplica al instante reiniciando el panel y volviendo a abrir la app.
+• Corregido el diálogo «¿Seguro que quieres salir?» que aparecía al abrir algunos juegos: ya no se envía una tecla Atrás después de arrancar la app.
+• Marca unificada: se eliminaron los restos visibles de la marca anterior en la interfaz, el manual y los accesos de inicio.
 ```
 
 ---
@@ -178,7 +178,7 @@ Notas:
    ```powershell
    node build/msix.js --identity "<Identity/Name>" --publisher "<Identity/Publisher>"
    ```
-4. **Packages** → sube `dist/store/Apknative_1.0.1.0_x64.msix` y espera a que pase la validación.
+4. **Packages** → sube `dist/store/Apknative_1.0.2.0_x64.msix` y espera a que pase la validación.
 5. **Store listing** → completa las secciones 2 a 5, sube las capturas y elige la categoría.
 6. **Pricing and availability** → Free; mercados: Latinoamérica + global.
 7. **Submission options** → pega las notas de certificación de la sección 6.

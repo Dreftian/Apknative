@@ -221,6 +221,34 @@ body {
   max-width: 100%;
 }
 
+/* 应用卡片上的方向控制：跟随应用 / 横屏 / 竖屏 */
+.card .orient {
+  display: flex; gap: 2px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f0f3f6;
+}
+.card .orient.busy { opacity: .55; pointer-events: none; }
+.card .orient-btn {
+  flex: 1; min-width: 0;
+  border: 0; border-radius: 7px;
+  background: transparent; color: var(--muted);
+  font: inherit; font-size: 10px; line-height: 1;
+  padding: 5px 2px;
+  cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-transform: capitalize;
+  transition: background .12s, color .12s, box-shadow .12s;
+}
+.card .orient-btn:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, .72); }
+.card .orient-btn.on {
+  background: #fff; color: var(--brand-dark); font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.card .orient-btn:disabled { opacity: .55; cursor: default; }
+
 .card .badge-run {
   position: absolute; top: 9px; right: 9px;
   width: 7px; height: 7px; border-radius: 50%;
@@ -368,6 +396,7 @@ body {
 }
 .ctxmenu .item:hover { background: #f1f4f7; }
 .ctxmenu .item.danger { color: var(--danger); }
+.ctxmenu .item.disabled { color: var(--faint); pointer-events: none; }
 .ctxmenu .item .k { margin-left: auto; color: var(--faint); font-size: 11px; }
 .ctxmenu .divider { height: 1px; background: var(--line); margin: 5px 6px; }
 

@@ -48,7 +48,7 @@ tbody tr:nth-child(even){background:#fbfcfd}
 <aside><h2>目录</h2>
 <input id="tocSearch" type="search" placeholder="筛选目录（Ctrl+F 全文搜索）" autocomplete="off" />
 <div id="tocList"><a class="toc-l2" href="#目录">目录</a>
-<a class="toc-l2" href="#1-30-秒看懂-apkstart">1. 30 秒看懂 Apknative</a>
+<a class="toc-l2" href="#1-30-秒看懂-apknative">1. 30 秒看懂 Apknative</a>
 <a class="toc-l2" href="#2-安装与首次启动">2. 安装与首次启动</a>
 <a class="toc-l3" href="#2-1-选择适合你的版本">2.1 选择适合你的版本</a>
 <a class="toc-l3" href="#2-2-首次启动会发生什么">2.2 首次启动会发生什么</a>
@@ -89,15 +89,15 @@ tbody tr:nth-child(even){background:#fbfcfd}
 <a class="toc-l2" href="#9-获取帮助与反馈">9. 获取帮助与反馈</a></div>
 </aside>
 <main>
-<h1 id="apkstart-产品使用手册与问题解决方案">Apknative 产品使用手册与问题解决方案</h1>
+<h1 id="apknative-产品使用手册与问题解决方案">Apknative 产品使用手册与问题解决方案</h1>
 <blockquote>版本：v0.6.6 · 平台：Windows 10/11 x64 · 更新：2026-12-01  Apknative 是一个 Windows 上的安卓应用运行器：<strong>让安卓应用像 Windows 原生软件一样安装、出现在桌面、双击即用。</strong> 本手册先教你怎么用，再按「症状」给出可照做的解决方案。所有步骤都对应软件里真实存在的按钮和菜单。</blockquote>
 <hr/>
 <h2 id="目录">目录</h2>
-<ol><li><a href="#1-30-秒看懂-apkstart">30 秒看懂 Apknative</a></li><li><a href="#2-安装与首次启动">安装与首次启动</a></li><li><a href="#3-日常使用">日常使用</a></li><li><a href="#4-理解三个核心概念看懂报错的关键">理解三个核心概念（看懂报错的关键）</a></li><li><a href="#5-遇到问题先做这一步体检与自动检测">遇到问题先做这一步：体检与自动检测</a></li><li><a href="#6-常见问题解决方案">常见问题解决方案</a></li></ol>
+<ol><li><a href="#1-30-秒看懂-apknative">30 秒看懂 Apknative</a></li><li><a href="#2-安装与首次启动">安装与首次启动</a></li><li><a href="#3-日常使用">日常使用</a></li><li><a href="#4-理解三个核心概念看懂报错的关键">理解三个核心概念（看懂报错的关键）</a></li><li><a href="#5-遇到问题先做这一步体检与自动检测">遇到问题先做这一步：体检与自动检测</a></li><li><a href="#6-常见问题解决方案">常见问题解决方案</a></li></ol>
 <ul><li><a href="#61-提示未启用硬件加速--开机很慢">6.1 提示「未启用硬件加速」 / 开机很慢</a></li><li><a href="#62-安装失败install_failed_">6.2 安装失败（INSTALL_FAILED_*）</a></li><li><a href="#63-系统镜像没有-arm-转译层--arm-应用装不上或闪退">6.3 系统镜像没有 ARM 转译层 / ARM 应用装不上或闪退</a></li><li><a href="#64-adb-未授权允许-usb-调试">6.4 adb 未授权（允许 USB 调试）</a></li><li><a href="#65-双击图标没反应--一直转圈--出现带旋转按钮的窗口">6.5 双击图标没反应 / 一直转圈 / 出现带旋转按钮的窗口</a></li><li><a href="#66-其它启动类问题速查表">6.6 其它启动类问题速查表</a></li><li><a href="#67-应用没有声音--声音很小">6.7 应用没有声音 / 声音很小</a></li><li><a href="#68-商店版启动失败--0xc0000135dll-加载失败">6.8 商店版启动失败 / 0xC0000135（DLL 加载失败）</a></li><li><a href="#69-应用用不到麦克风--无法语音通话录音">6.9 应用用不到麦克风 / 无法语音通话录音</a></li><li><a href="#610-独显--核显渲染显卡偏好">6.10 独显 / 核显渲染（显卡偏好）</a></li><li><a href="#611-界面语言多语言">6.11 界面语言（多语言）</a></li><li><a href="#612-用自己下载的系统镜像">6.12 用自己下载的系统镜像</a></li><li><a href="#613-magisk面具root实验性">6.13 Magisk（面具）root（实验性）</a></li><li><a href="#614-数据目录迁移与-1tb-大容量">6.14 数据目录迁移与 1TB 大容量</a></li></ul>
 <ol><li><a href="#7-命令行参考">命令行参考</a></li><li><a href="#8-数据与目录说明">数据与目录说明</a></li><li><a href="#9-获取帮助与反馈">获取帮助与反馈</a></li></ol>
 <hr/>
-<h2 id="1-30-秒看懂-apkstart">1. 30 秒看懂 Apknative</h2>
+<h2 id="1-30-秒看懂-apknative">1. 30 秒看懂 Apknative</h2>
 <pre><code>桌面图标（真实应用图标 .lnk）
       │ 双击
       ▼
@@ -114,11 +114,11 @@ Apknative.exe --launch &lt;包名&gt;
 <h2 id="2-安装与首次启动">2. 安装与首次启动</h2>
 <h3 id="2-1-选择适合你的版本">2.1 选择适合你的版本</h3>
 <p>两个源内容一致，国内建议用 Gitee：</p>
-<ul><li>GitHub：<code>github.com/RoutineMiku/apkstart/releases</code></li><li>Gitee：<code>gitee.com/daily-miku/apkstart/releases</code>（国内直连快得多）</li></ul>
+<ul><li>GitHub：<code>github.com/Dreftian/Apknative/releases</code></li></ul>
 <div class="tw"><table><thead><tr><th>形态</th><th>文件名</th><th>什么时候选</th></tr></thead><tbody><tr><td><strong>商店版</strong></td><td><code>Apknative_&lt;四段版本&gt;_x64.msix</code></td><td>从 Microsoft Store 安装。内置完整运行时，装完不联网，更新交给商店</td></tr><tr><td><strong>完整便携版</strong></td><td><code>Apknative-v*-win64-full.zip</code>（约 830 MB，解压 ~1.3 GB）</td><td>不想装、也不想等下载：解压即用，运行时全在包里</td></tr><tr><td><strong>安装版</strong></td><td><code>Apknative-v*-Setup.exe</code>（约 1.3 GB）</td><td>想要桌面/开始菜单快捷方式和卸载项</td></tr><tr><td><strong>轻量便携版</strong></td><td><code>Apknative-v*-win64-portable.zip</code>（96 MiB，解压 ~227 MB）</td><td>只想先试试，首次启动再联网下载运行时</td></tr></tbody></table></div>
 <blockquote>⚠️ <strong>务必用最新版（当前 0.6.5）</strong>。旧版（0.5.x 及更早）要么没有内置运行时、每次启动去找/下 1.5 GB 运行时，要么默认用嵌入窗口——这正是「很慢、打不开、出来一个带旋转按钮的窗口」的典型来源。如果你是从旧版升级，请确认桌面图标指向的是新版程序目录。</blockquote>
 <h3 id="2-2-首次启动会发生什么">2.2 首次启动会发生什么</h3>
-<ol><li><strong>（全新安装）选择界面语言</strong>：第一次打开会先弹一张语言选择卡，可选简体中文 / English / Русский / Tiếng Việt / Español / Português / 日本語 / 한국어，也可点「跟随系统」。选完立即生效并记住，以后不再询问；随时可在「设置 → 基本 → 显示语言」里改。老用户升级不会弹这张卡，界面语言保持不变。</li><li><strong>（仅轻量版）下载运行时</strong>：adb、Android Emulator、Android 14 系统镜像，官方源实测 10+ MB/s，8 线程分块 + 断点续传。完整版 / 商店版跳过此步。</li><li><strong>首次展开镜像</strong>：xz 镜像展开到 <code>%APPDATA%\apkstart\system-images</code>（约 20 秒，只做一次）。</li><li><strong>首次造 <code>/data</code></strong>：Apknative 自己生成带加密和 SELinux 标签的 ext4 用户数据（官方镜像里只是 1 MB 占位）。</li><li><strong>自动开机</strong>：之后点应用只剩一次 <code>am start</code>，冷启动约 23 秒，命中快照约 10 秒。</li></ol>
+<ol><li><strong>（全新安装）选择界面语言</strong>：第一次打开会先弹一张语言选择卡，可选简体中文 / English / Русский / Tiếng Việt / Español / Português / 日本語 / 한국어，也可点「跟随系统」。选完立即生效并记住，以后不再询问；随时可在「设置 → 基本 → 显示语言」里改。老用户升级不会弹这张卡，界面语言保持不变。</li><li><strong>（仅轻量版）下载运行时</strong>：adb、Android Emulator、Android 14 系统镜像，官方源实测 10+ MB/s，8 线程分块 + 断点续传。完整版 / 商店版跳过此步。</li><li><strong>首次展开镜像</strong>：xz 镜像展开到 <code>%APPDATA%\apknative\system-images</code>（约 20 秒，只做一次）。</li><li><strong>首次造 <code>/data</code></strong>：Apknative 自己生成带加密和 SELinux 标签的 ext4 用户数据（官方镜像里只是 1 MB 占位）。</li><li><strong>自动开机</strong>：之后点应用只剩一次 <code>am start</code>，冷启动约 23 秒，命中快照约 10 秒。</li></ol>
 <blockquote>首次启动慢是正常的，属"一次性成本"。之后再用就是秒进。</blockquote>
 <hr/>
 <h2 id="3-日常使用">3. 日常使用</h2>
@@ -273,7 +273,7 @@ Apknative.exe --launch &lt;包名&gt;
 <p><strong>一键迁移数据目录</strong>：以前把「运行时目录」改到 D 盘，.settings / 已装应用清单 / APK / 图标仍留在 C 盘，C 盘照样被占满。现在可以整体搬迁：</p>
 <ol><li>设置 → 文件与目录 → <strong>应用数据总目录</strong>，点「浏览」选一个新目录（如 <code>D:\ApknativeData</code>）。</li><li>点「迁移到该目录」，确认后 Apknative 会把<strong>所有数据一次性复制</strong>到新目录。</li><li><strong>完全退出并重新打开 Apknative</strong> 生效。旧目录会保留作备份，确认新目录一切正常后可手动删除旧目录释放 C 盘空间。</li></ol>
 <blockquote>迁移是复制不是移动：中途失败也不会丢数据。若新目录已存在 Apknative 数据，会拒绝覆盖，请先换一个空目录。</blockquote>
-<blockquote><strong>数据目录所在磁盘没接上怎么办？</strong> 如果把数据目录放到了移动硬盘或公司网络共享，插拔之后启动 Apknative 时它会提示「数据目录所在的磁盘没有连接 / 原数据目录已不存在」。这时软件会临时使用默认目录（<code>%APPDATA%\apkstart</code>），所以应用列表和设置看起来是空的 —— <strong>原数据没有丢</strong>，把磁盘接回来再启动即可。在那之前请不要在临时目录里重新安装应用，否则会分成两份数据。若原文件夹确实被删了，把备份恢复回原路径，或在设置里重新指定数据目录。</blockquote>
+<blockquote><strong>数据目录所在磁盘没接上怎么办？</strong> 如果把数据目录放到了移动硬盘或公司网络共享，插拔之后启动 Apknative 时它会提示「数据目录所在的磁盘没有连接 / 原数据目录已不存在」。这时软件会临时使用默认目录（<code>%APPDATA%\apknative</code>），所以应用列表和设置看起来是空的 —— <strong>原数据没有丢</strong>，把磁盘接回来再启动即可。在那之前请不要在临时目录里重新安装应用，否则会分成两份数据。若原文件夹确实被删了，把备份恢复回原路径，或在设置里重新指定数据目录。</blockquote>
 <p><strong>安卓数据分区最高 1TB</strong>：设置 → 性能与资源 → <strong>安卓数据分区</strong>，新增 256 / 512 / <strong>1024 GB（1TB）</strong> 档位。数据分区是稀疏镜像，按实际写入增长，填 1024GB <strong>不会立刻占用 1TB 磁盘</strong>；真正占用随你装的应用增长。上限仍受「所在磁盘剩余空间的 80%」约束，避免把磁盘填死。改大后点「立即扩容」就地完成，已装应用与存档保留。</p>
 <blockquote>扩容到 256GB 以上时，文件系统调整（<code>resize2fs</code>）在机械盘上可能需要几分钟到十几分钟，期间请勿强制结束 Apknative 或断电。0.6.6 起超时上限已放宽到 30 分钟，不会再在中途被掐断。</blockquote>
 <hr/>
@@ -283,14 +283,14 @@ Apknative.exe &lt;路径\to.apk&gt;            安装 APK
 Apknative.exe --launch &lt;包名&gt;          直接启动应用（桌面快捷方式用的就是这条）</code></pre>
 <hr/>
 <h2 id="8-数据与目录说明">8. 数据与目录说明</h2>
-<div class="tw"><table><thead><tr><th>用途</th><th>位置</th></tr></thead><tbody><tr><td>运行时（adb / emulator / 镜像）</td><td>随包内置，或 <code>%APPDATA%\apkstart\runtime</code>（轻量版）</td></tr><tr><td>展开后的系统镜像</td><td><code>%APPDATA%\apkstart\system-images</code></td></tr><tr><td>AVD / 已装应用 / 快照</td><td><code>%APPDATA%\apkstart\avd</code></td></tr><tr><td>应用图标</td><td><code>%APPDATA%\apkstart\icons\&lt;包名&gt;.ico</code></td></tr><tr><td>设置与清单</td><td><code>%APPDATA%\Apknative\settings.json</code> / <code>apps.json</code></td></tr><tr><td>运行日志 / 诊断报告</td><td><code>%APPDATA%\Apknative\logs\</code></td></tr><tr><td>Windows ↔ 安卓共享目录</td><td><code>%USERPROFILE%\ApknativeShared</code> ↔ <code>/sdcard/ApknativeShared</code></td></tr></tbody></table></div>
+<div class="tw"><table><thead><tr><th>用途</th><th>位置</th></tr></thead><tbody><tr><td>运行时（adb / emulator / 镜像）</td><td>随包内置，或 <code>%APPDATA%\apknative\runtime</code>（轻量版）</td></tr><tr><td>展开后的系统镜像</td><td><code>%APPDATA%\apknative\system-images</code></td></tr><tr><td>AVD / 已装应用 / 快照</td><td><code>%APPDATA%\apknative\avd</code></td></tr><tr><td>应用图标</td><td><code>%APPDATA%\apknative\icons\&lt;包名&gt;.ico</code></td></tr><tr><td>设置与清单</td><td><code>%APPDATA%\Apknative\settings.json</code> / <code>apps.json</code></td></tr><tr><td>运行日志 / 诊断报告</td><td><code>%APPDATA%\Apknative\logs\</code></td></tr><tr><td>Windows ↔ 安卓共享目录</td><td><code>%USERPROFILE%\ApknativeShared</code> ↔ <code>/sdcard/ApknativeShared</code></td></tr></tbody></table></div>
 <p>上表中 <code>settings.json</code> / <code>apps.json</code> / <code>icons</code> / <code>apks</code> 所在的<strong>应用数据总目录</strong>可以通过「6.14 一键迁移」整体搬到任意盘；迁移后在默认目录留下一个 <code>data-dir.txt</code> 指针，重启即按新位置读取。运行时目录、AVD 目录也可在设置里单独指定。</p>
 <blockquote>「重置安卓数据」只清用户数据层，系统镜像和 APK 文件保留；更新应用不会丢运行时、已装应用和快照。  建议 C 盘保留充足空间：镜像展开 + 数据分区 + 快照合计可达数 GB。空间不足会引发安装/开机失败。用「6.14」把数据目录与 AVD 迁到非系统盘可显著减轻 C 盘压力。</blockquote>
 <hr/>
 <h2 id="9-获取帮助与反馈">9. 获取帮助与反馈</h2>
 <p>反馈问题时请附上三样东西，能大幅加快定位：</p>
 <ol><li><strong>诊断报告</strong>：设置 → 诊断与修复 → 导出诊断报告；</li><li><strong>app.log 最后 20 行</strong>：<code>%APPDATA%\Apknative\logs\app.log</code>；</li><li><strong>你的版本与形态</strong>：如"商店版 0.6.5"或"完整便携版 0.6.5"。</li></ol>
-<ul><li>GitHub：&lt;https://github.com/RoutineMiku/apkstart&gt;（Issues / Releases）</li><li>Gitee：&lt;https://gitee.com/daily-miku/apkstart&gt;</li></ul>
+<ul><li>GitHub：&lt;https://github.com/Dreftian/Apknative&gt;（Issues / Releases）</li></ul>
 <hr/>
 <p>*本手册对应 v0.6.6，随版本更新。若界面文案与此处略有出入，以软件内实际显示为准。*</p>
 </main>

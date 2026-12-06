@@ -47,8 +47,8 @@ test('中文手册包含 0.6.6 版本号与声音章节', () => {
   assert(html.includes('内置使用手册与自动教程'), '中文手册应说明自动教程');
 });
 
-test('西班牙语手册包含 1.0.1、Magisk 与数据迁移章节', () => {
-  assert(htmlEs.includes('v1.0.1'), '西班牙语手册应标注 v1.0.1');
+test('西班牙语手册包含 1.0.2、Magisk 与数据迁移章节', () => {
+  assert(htmlEs.includes('v1.0.2'), '西班牙语手册应标注 v1.0.2');
   assert(htmlEs.includes('Magisk'), '西班牙语手册应有 Magisk 章节');
   assert(/migraci[oó]n del directorio de datos|migrar el directorio de datos/i.test(htmlEs), '西班牙语手册应有数据目录迁移章节');
 });

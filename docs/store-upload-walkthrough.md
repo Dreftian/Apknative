@@ -7,7 +7,7 @@
 
 ## 0. Comprobación previa
 
-- [ ] `dist/store/Apknative_1.0.1.0_x64.msix` existe, ~1,5 GB
+- [ ] `dist/store/Apknative_1.0.2.0_x64.msix` existe, ~1,5 GB
 - [ ] La identidad del paquete ya tiene los valores reales (ver paso 2; actualmente `RoutineMiku.ApkStart`)
 - [ ] La política de privacidad tiene una URL accesible públicamente
 
@@ -39,7 +39,7 @@ Package/Identity/Publisher  = CN=58CA1DED-8AB3-4D0D-AF50-62C9B781AA4D
 > node build/msix.js --identity "RoutineMiku.ApkStart" --publisher "CN=58CA1DED-8AB3-4D0D-AF50-62C9B781AA4D"
 > ```
 
-Al terminar el empaquetado se verifica: identidad del manifiesto idéntica, `Version="1.0.1.0"` y md5 de los 7 Assets de `build/store-assets`.
+Al terminar el empaquetado se verifica: identidad del manifiesto idéntica, `Version="1.0.2.0"` y md5 de los 7 Assets de `build/store-assets`.
 **No subas el paquete antes de completar el paso 2**; una identidad de marcador se rechaza de inmediato.
 
 ---
@@ -48,7 +48,7 @@ Al terminar el empaquetado se verifica: identidad del manifiesto idéntica, `Ver
 
 **Packages → Upload package**
 
-- **[Subir]** `dist/store/Apknative_1.0.1.0_x64.msix`
+- **[Subir]** `dist/store/Apknative_1.0.2.0_x64.msix`
 - La subida es de unos 1,5 GB; según tu ancho de banda de subida puede tardar entre 5 y 20 minutos. No actualices la página.
 - Cuando pase la validación aparecerá «Package accepted».
 

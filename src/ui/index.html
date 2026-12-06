@@ -72,7 +72,7 @@
         </svg>
       </div>
       <h2><span data-i18n="m0477">把 APK 拖进来就能装</span></h2>
-      <p><span data-i18n="m0478">安装完成后会自动生成桌面图标，双击即以独立窗口运行，和普通 Windows 软件一样。</span><br/><span data-i18n="m0479">已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 ApkStart。</span></p>
+      <p><span data-i18n="m0478">安装完成后会自动生成桌面图标，双击即以独立窗口运行，和普通 Windows 软件一样。</span><br/><span data-i18n="m0479">已注册 .apk 关联时，在资源管理器里双击 APK 也会直接装到 Apknative。</span></p>
       <button class="btn primary lg" id="btnInstall2"><span data-i18n="m0480">选择 APK 文件</span></button>
       <p class="hint" id="emptyHint"></p>
     </div>
@@ -91,7 +91,7 @@
       <span class="sep"></span>
       <span class="status-item" id="statusStats"></span>
       <span class="sep"></span>
-      <a class="status-item powered-link" href="https://github.com/RoutineMiku/apkstart" target="_blank" rel="noopener">Powered by RoutineMiku</a>
+      <a class="status-item powered-link" href="https://github.com/Dreftian/Apknative" target="_blank" rel="noopener">Powered by RoutineMiku</a>
     </div>
   </footer>
 </main>
@@ -129,7 +129,7 @@
       <div class="welcome-halo"></div>
       <div class="welcome-badge"><svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><use href="#brandMark"/></svg></div>
       <div class="welcome-hi" id="welcomeHi"><span data-i18n="m0482">你好</span></div>
-      <div class="welcome-sub" id="welcomeSub"><span data-i18n="m0483">ApkStart 已就绪</span></div>
+      <div class="welcome-sub" id="welcomeSub"><span data-i18n="m0483">Apknative 已就绪</span></div>
     </div>
     <div class="welcome-body">
       <div class="welcome-stats" id="welcomeStats"></div>
@@ -261,14 +261,14 @@
 
         <div class="setup-guide" id="setupGuide" hidden>
           <h2><span data-i18n="m0496">安装 Android 到虚拟磁盘</span></h2>
-          <p class="guide-sub"><span data-i18n="m0497">虚拟机窗口已打开。按下面 6 步操作一次，之后 ApkStart 会直接从磁盘启动，不再需要镜像。</span></p>
+          <p class="guide-sub"><span data-i18n="m0497">虚拟机窗口已打开。按下面 6 步操作一次，之后 Apknative 会直接从磁盘启动，不再需要镜像。</span></p>
           <ol class="guide-list">
             <li><b><span data-i18n="m0498">启动菜单</span></b><span data-i18n="m0499">：用</span> <kbd>↓</kbd> <span data-i18n="m0500">选到</span> <code>Installation - Install Android-x86 to harddisk</code><span data-i18n="m0501">，回车</span></li>
             <li><b>Choose Partition</b><span data-i18n="m0502">：选</span> <code>Create/Modify partitions</code><span data-i18n="m0503">；询问是否使用 GPT 时选</span> <code>No</code></li>
             <li><b><span data-i18n="m0504">cfdisk 分区</span></b>：<code>New</code> → <code>Primary</code> <span data-i18n="m0505">→ 容量直接回车 →</span> <code>Bootable</code> → <code>Write</code> <span data-i18n="m0506">→ 输入</span> <code>yes</code> → <code>Quit</code></li>
             <li><b><span data-i18n="m0507">格式化</span></b><span data-i18n="m0502">：选</span> <code>vda1</code> <span data-i18n="m0509">→ 提示格式化时选</span> <code>ext4</code> → <code>Yes</code></li>
             <li><b><span data-i18n="m0510">引导与系统</span></b>：<code>Install GRUB</code> <span data-i18n="m0511">选</span> <code>Yes</code>；<code>Install /system as read-write</code> <span data-i18n="m0511">选</span> <code>Yes</code></li>
-            <li><b><span data-i18n="m0513">完成</span></b><span data-i18n="m0514">：进度到 100% 后点下面的「我已安装完成」（ApkStart 会自动重启并接管）</span></li>
+            <li><b><span data-i18n="m0513">完成</span></b><span data-i18n="m0514">：进度到 100% 后点下面的「我已安装完成」（Apknative 会自动重启并接管）</span></li>
           </ol>
           <p class="guide-tip"><span data-i18n="m0515">如果之后提示 adb 未连接：在虚拟机窗口按</span> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> <span data-i18n="m0516">进入终端，执行</span>
             <code>setprop service.adb.tcp.port 5555</code>、<code>stop adbd</code>、<code>start adbd</code><span data-i18n="m0517">，
@@ -286,7 +286,7 @@
           <label><span data-i18n="m0522">本机自适应参数</span></label>
           <div class="inline-note" id="autoProfileText"><span data-i18n="m0523">正在检测…</span></div>
           <span class="sub"><span data-i18n="v058.m0154">内存、核心数、渲染后端、端口、加速方式全部自动选择；启动失败会自动降级重试，不需要手动改。
-            ApkStart 用</span><b><span data-i18n="v058.m0155">专用 adb 服务端口 5044</span></b><span data-i18n="v058.m0156">（你系统里自己的 adb 是 5037），所以命令行里</span>
+            Apknative 用</span><b><span data-i18n="v058.m0155">专用 adb 服务端口 5044</span></b><span data-i18n="v058.m0156">（你系统里自己的 adb 是 5037），所以命令行里</span>
             <code>adb devices</code> <span data-i18n="v058.m0157">看不到这台安卓设备 —— 这是刻意的隔离。想连的话用</span>
             <code>$env:ANDROID_ADB_SERVER_PORT=5044</code> <span data-i18n="v058.m0158">再执行 adb。
             注意：别对着 5555 端口手动</span> <code>adb connect</code><span data-i18n="v058.m0159">，那会在正在运行的应用上弹出
@@ -385,7 +385,7 @@
           <label><span data-i18n="v058.m0181">窗口承载方式</span></label>
           <select id="setWindowEmbed">
             <option value="detached" data-i18n="v062.m0116">原生窗口（默认·推荐）· 模拟器自己开窗口，帧率与缩放最稳</option>
-            <option value="embed" data-i18n="v062.m0117">嵌入模式 · 安卓画面嵌在 ApkStart 窗口里，标题栏带旋转按钮</option>
+            <option value="embed" data-i18n="v062.m0117">嵌入模式 · 安卓画面嵌在 Apknative 窗口里，标题栏带旋转按钮</option>
           </select>
           <span class="sub"><span data-i18n="v062.m0118">原生窗口由模拟器直接渲染和排布，拖拽、缩放、旋转都跟手，不会出现黑边或点击错位，
             代价是多一个任务栏图标（横屏用托盘菜单或 Ctrl+Alt+R）。嵌入模式会把模拟器窗口塞进我们的窗口，
@@ -428,7 +428,7 @@
         <div class="field switch-field">
           <div>
             <label><span data-i18n="m0563">鼠标侧键 · 返回 / 前进（默认关闭）</span></label>
-            <span class="sub"><span data-i18n="m0564">侧键映射需要全局鼠标钩子。钩子只在 ApkStart 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。</span></span>
+            <span class="sub"><span data-i18n="m0564">侧键映射需要全局鼠标钩子。钩子只在 Apknative 应用窗口处于前台时安装，失焦或关闭立即卸载，不会拖慢桌面。</span></span>
           </div>
           <input type="checkbox" id="setMouseSideButtons" class="switch" />
         </div>
@@ -593,7 +593,7 @@
         <div class="field switch-field">
           <div>
             <label><span data-i18n="m0598">开机预热（推荐）</span></label>
-            <span class="sub"><span data-i18n="m0599">启动 ApkStart 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。</span></span>
+            <span class="sub"><span data-i18n="m0599">启动 Apknative 后就在后台把安卓环境引导好（窗口全程隐藏，不会看到模拟器）。之后点任何应用只剩一次「打开」，实测从 20 多秒降到几乎不用等。代价是空闲时常驻约 1GB 内存，关掉后第一次打开应用需要冷启动。</span></span>
           </div>
           <input type="checkbox" id="setPrewarm" class="switch" />
         </div>
@@ -723,7 +723,7 @@
           <div class="row">
             <input id="setEngineLabel" type="text" readonly value="Apknative 自带运行时（QEMU + Android 14，独立运行）"  data-i18n-value="v058.m0215"/>
           </div>
-          <span class="sub"><span data-i18n="v058.m0216">ApkStart 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理，
+          <span class="sub"><span data-i18n="v058.m0216">Apknative 只跑自己的运行时：adb / emulator / 系统镜像都由它自己下载和管理，
             不探测、不接管、不依赖你电脑上装的任何模拟器（MuMu / 雷电 / 蓝叠 / WSA 都不会被使用）。
             这样换机器、别人装没装模拟器、模拟器怎么升级，都不影响这里。</span></span>
         </div>
@@ -733,7 +733,7 @@
         </div>
         <div class="field">
           <label><span data-i18n="m0625">设备地址</span></label>
-          <span class="sub" id="deviceAddrNote"><span data-i18n="v058.m0217">由 ApkStart 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。</span></span>
+          <span class="sub" id="deviceAddrNote"><span data-i18n="v058.m0217">由 Apknative 自己分配（emulator-5554，端口冲突时自动顺延），无需填写。</span></span>
         </div>
         <div class="field">
           <label><span data-i18n="m0627">系统镜像（ISO）</span></label>
@@ -905,7 +905,7 @@
         <div class="field switch-field">
           <div>
             <label><span data-i18n="m0685">关联 .apk 文件</span></label>
-            <span class="sub"><span data-i18n="m0686">双击 APK 直接安装到 ApkStart（仅写入当前用户，无需管理员）</span></span>
+            <span class="sub"><span data-i18n="m0686">双击 APK 直接安装到 Apknative（仅写入当前用户，无需管理员）</span></span>
           </div>
           <button class="btn ghost sm" id="btnAssoc"><span data-i18n="m0167">检查中…</span></button>
         </div>
@@ -926,7 +926,7 @@
             <button class="btn ghost sm" id="btnOpenAvdDir"><span data-i18n="m0009">打开</span></button>
           </div>
           <span class="sub"><span data-i18n="m0697">真正吃盘的是这一块：数据分区（默认 6 GB，可在上面对大）+ 快速启动快照（约 2–3 GB）。
-            磁盘紧张时把它指到另一个盘（如 D:），重启软件后生效；旧目录里的</span> <code>apkstart.avd</code> <span data-i18n="m0698">可整体搬过去再删。</span></span>
+            磁盘紧张时把它指到另一个盘（如 D:），重启软件后生效；旧目录里的虚拟设备文件夹可以整体搬过去再删。</span></span>
         </div>
         <div class="field">
           <label><span data-i18n="dataDir.title">应用数据总目录（一键迁移）</span></label>
@@ -938,7 +938,7 @@
           <span class="sub" id="dataDirInfo"><span data-i18n="dataDir.desc">把所有数据（设置、已装应用清单、APK、图标）一次性复制到新目录，完成后重启软件生效。旧目录会保留作为备份，确认无误后可手动删除。</span></span>
         </div>
         <div class="field">
-          <label><span data-i18n="m0699">卸载 ApkStart</span></label>
+          <label><span data-i18n="m0699">卸载 Apknative</span></label>
           <div class="row">
             <button class="btn ghost sm" id="btnUninstall"><span data-i18n="m0700">一键卸载</span></button>
             <span class="inline-note"><span data-i18n="m0701">卸载会取消 .apk 关联并移除程序；便携版请按提示手动删除目录。</span></span>
@@ -957,7 +957,7 @@
           </div>
           <div class="update-bar" id="updateBar" hidden><i id="updateBarFill"></i></div>
           <span class="sub" id="updateNote">
-            <span data-i18n="m0707">从 GitHub（RoutineMiku/apkstart）获取最新版本；轻量版会下载便携包并自动替换程序文件，
+            <span data-i18n="m0707">从 GitHub（Dreftian/Apknative）获取最新版本；轻量版会下载便携包并自动替换程序文件，
             运行时、已装应用与快照都不受影响。</span>
           </span>
         </div>
@@ -984,7 +984,7 @@
             <p class="note"><span data-i18n="m0713">双击即装的 Windows 安卓应用启动器：APK 安装、桌面快捷方式、独立窗口运行、文件双向互通。</span></p>
             <div class="about-links">
               <button class="btn ghost sm" id="btnOpenManual"><span data-i18n="v062.m0135">打开使用手册（含故障解决方案）</span></button>
-              <a href="https://github.com/RoutineMiku/apkstart" target="_blank" rel="noopener">GitHub · RoutineMiku/apkstart</a>
+              <a href="https://github.com/Dreftian/Apknative" target="_blank" rel="noopener">GitHub · Dreftian/Apknative</a>
               <a href="https://v.douyin.com/9TIIxVCANig/" target="_blank" rel="noopener"><span data-i18n="m0714">抖音 · @日常MIKU（联系作者）</span></a>
               <span class="powered">Powered by <b>RoutineMiku</b></span>
             </div>
@@ -1021,7 +1021,7 @@
           <div>
             <label><span data-i18n="magisk.title">Magisk（面具）root（实验性）</span></label>
             <span class="sub"><span data-i18n="magisk.desc">开启后以你自备的、经 Magisk App 修补过的 ramdisk.img 启动安卓，从而获得 root / su。
-              ApkStart 不下载也不修改任何 Magisk 文件，请自行准备修补镜像；root 有安全与兼容性风险，仅用于调试。</span></span>
+              Apknative 不下载也不修改任何 Magisk 文件，请自行准备修补镜像；root 有安全与兼容性风险，仅用于调试。</span></span>
           </div>
           <input type="checkbox" id="setMagiskEnabled" class="switch" />
         </div>

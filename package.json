@@ -1,7 +1,7 @@
 {
   "name": "apknative",
   "productName": "Apknative",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Ejecutor ultraligero de aplicaciones Android para Windows: doble clic en un APK para instalar y ejecutar como ventana independiente",
   "main": "src/main.js",
   "author": "RoutineMiku",

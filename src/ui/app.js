@@ -147,6 +147,64 @@ function visibleApps() {
   ));
 }
 
+/**
+ * 应用卡片底部的方向控制：自动 / 横屏 / 竖屏。
+ *
+ * 全局「强制横屏/竖屏」的优先级高于单应用覆盖，那种情况下按钮只显示
+ * 当前状态并禁用，避免用户点了没反应。自动 = 跟随 APK 清单解析出的方向。
+ */
+function orientationControl(app) {
+  const ds = (state.settings && state.settings.display) || {};
+  const mode = ds.orientationMode === 'landscape' || ds.orientationMode === 'portrait'
+    ? ds.orientationMode
+    : 'auto';
+  const forced = mode !== 'auto';
+  const override = app.orientationOverride === 'landscape' || app.orientationOverride === 'portrait'
+    ? app.orientationOverride
+    : '';
+  const active = forced ? mode : (override || 'auto');
+  const globalName = tr(mode === 'landscape' ? 'v058.m0001' : 'v058.m0002');
+  const lockedTip = tr('v062.m0139', [globalName]);
+  const button = (value, label, tip) => `<button type="button"
+        class="orient-btn ${active === value ? 'on' : ''}"
+        data-orient="${value}"${forced ? ' disabled' : ''}
+        title="${esc(forced ? lockedTip : tip)}">${esc(label)}</button>`;
+  return `<div class="orient" role="group" aria-label="${esc(tr('v058.m0164'))}"${forced ? ` title="${esc(lockedTip)}"` : ''}>
+        ${button('auto', tr('v062.m0024'), tr('v062.m0079'))}
+        ${button('landscape', tr('v058.m0001'), tr('v062.m0137'))}
+        ${button('portrait', tr('v058.m0002'), tr('v062.m0138'))}
+      </div>`;
+}
+
+async function setOrientationForApp(pkg, value, control) {
+  const app = state.apps.find((a) => a.package === pkg);
+  if (!app) return;
+  const next = value === 'landscape' || value === 'portrait' ? value : null;
+  if (control) {
+    control.classList.add('busy');
+    control.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  }
+  try {
+    const r = await api.setAppOrientation(pkg, next, true);
+    if (r && r.ok === false) throw new Error(r.error || tr('v062.m0027'));
+    app.orientationOverride = next;
+    renderGrid();
+    const name = tr(next === 'landscape' ? 'v058.m0001' : next === 'portrait' ? 'v058.m0002' : 'v062.m0024');
+    toast({
+      title: next ? tr('v062.m0140', [name]) : tr('v062.m0141'),
+      body: r && r.running ? '' : tr('v062.m0026'),
+      type: 'ok',
+    });
+  } catch (e) {
+    toast({ title: tr('v062.m0027'), body: e.message, type: 'error' });
+  } finally {
+    if (control) {
+      control.classList.remove('busy');
+      control.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  }
+}
+
 function renderGrid() {
   const apps = visibleApps();
   const grid = $('grid');
@@ -179,6 +237,7 @@ function renderGrid() {
       </div>
       <div class="name" data-i18n-skip>${esc(a.label)}</div>
       <div class="meta">${a.running ? tr('m0007') : `v${esc(a.versionName)}${a.lastLaunchAt ? ' · ' + relTime(a.lastLaunchAt) : ''}`}</div>
+      ${orientationControl(a)}
       <div class="open-hint">${a.running ? tr('m0008') : tr('m0009')}</div>
     </div>
   `).join('') + tr('v058.m0046');
@@ -657,15 +716,29 @@ function showMenu(x, y, pkg) {
   const menu = $('ctxmenu');
   state.menuPkg = pkg;
   const app = state.apps.find((a) => a.package === pkg);
+  const ds = (state.settings && state.settings.display) || {};
+  const mode = ds.orientationMode === 'landscape' || ds.orientationMode === 'portrait'
+    ? ds.orientationMode
+    : 'auto';
+  const forced = mode !== 'auto';
   const items = menuItems().filter((it) => !it.onlyRunning || (app && app.running));
   menu.innerHTML = items.map((it) => {
     if (it.divider) return '<div class="divider"></div>';
-    const label = it.key === 'pin' ? (app && app.pinned ? tr('m0111') : tr('m0107'))
-      : (it.key === 'orientation'
-        ? (app && app.orientationOverride === 'landscape' ? tr('v062.m0019')
-          : (app && app.orientationOverride === 'portrait' ? tr('v062.m0020') : tr('v062.m0021')))
-        : it.label);
-    return `<div class="item ${it.danger ? 'danger' : ''}" data-key="${it.key}" data-act="${it.key}">
+    let label = it.key === 'pin' ? (app && app.pinned ? tr('m0111') : tr('m0107')) : it.label;
+    let disabled = false;
+    if (it.key === 'orientation') {
+      if (forced) {
+        label = tr('v062.m0139', [tr(mode === 'landscape' ? 'v058.m0001' : 'v058.m0002')]);
+        disabled = true;
+      } else if (app && app.orientationOverride === 'landscape') {
+        label = tr('v062.m0143');
+      } else if (app && app.orientationOverride === 'portrait') {
+        label = tr('v062.m0144');
+      } else {
+        label = tr('v062.m0145');
+      }
+    }
+    return `<div class="item ${it.danger ? 'danger' : ''}${disabled ? ' disabled' : ''}" data-key="${it.key}" data-act="${it.key}">
       <span>${esc(label)}</span>${it.kbd ? `<span class="k">${it.kbd}</span>` : ''}
     </div>`;
   }).join('');
@@ -705,20 +778,20 @@ async function handleMenu(act) {
     case 'orientation': {
       // 三态循环：跟随应用 → 横屏 → 竖屏 → 跟随应用
       // 这样红果这类被清单判成竖屏的应用，用户点一下就能强制横屏并记住。
+      const ds = (state.settings && state.settings.display) || {};
+      const mode = ds.orientationMode === 'landscape' || ds.orientationMode === 'portrait'
+        ? ds.orientationMode
+        : 'auto';
+      if (mode !== 'auto') {
+        toast({
+          title: tr('v062.m0139', [tr(mode === 'landscape' ? 'v058.m0001' : 'v058.m0002')]),
+          type: 'info',
+        });
+        return undefined;
+      }
       const cur = app.orientationOverride;
       const next = cur === 'landscape' ? 'portrait' : (cur === 'portrait' ? null : 'landscape');
-      try {
-        const r = await api.setAppOrientation(pkg, next);
-        const txt = next === 'landscape' ? tr('v062.m0022') : (next === 'portrait' ? tr('v062.m0023') : tr('v062.m0024'));
-        toast({ title: tr('v062.m0025', [txt]), body: tr('v062.m0026'), type: 'ok' });
-        if (r && typeof r.landscape === 'boolean' && state.apps) {
-          const rec = state.apps.find((a) => a.package === pkg);
-          if (rec) rec.orientationOverride = next;
-        }
-      } catch (e) {
-        toast({ title: tr('v062.m0027'), body: e.message, type: 'error' });
-      }
-      return refreshApps();
+      return setOrientationForApp(pkg, next);
     }
     case 'pin': return api.pin(pkg, !app.pinned).then(refreshApps);
     case 'keymap': return showKeymapPicker(pkg, app.label);
@@ -2518,6 +2591,14 @@ function bindEvents() {
   });
 
   $('grid').addEventListener('click', (e) => {
+    const orient = e.target.closest('.orient-btn');
+    if (orient) {
+      const card = orient.closest('.card');
+      if (card && card.dataset.pkg) {
+        setOrientationForApp(card.dataset.pkg, orient.dataset.orient, orient.closest('.orient'));
+      }
+      return;
+    }
     const card = e.target.closest('.card');
     if (!card) return;
     // 「添加应用」卡片没有 data-pkg，走安装流程而不是启动。
@@ -2534,6 +2615,7 @@ function bindEvents() {
   });
 
   $('grid').addEventListener('dblclick', (e) => {
+    if (e.target.closest('.orient')) return;
     const card = e.target.closest('.card');
     if (card) createShortcut(card.dataset.pkg);
   });

@@ -339,12 +339,14 @@ function applyAutoStart() {
     // 必须显式给 name，否则注册表里的启动项会叫 "electron.app.Electron"
     app.setLoginItemSettings({
       openAtLogin: on,
-      name: 'ApkStart',
+      name: 'Apknative',
       path: process.execPath,
       args: ['--autostart'],
     });
     // 清掉旧版本（没传 name）留下的那条，避免重复启动
     app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.Electron' });
+    // 品牌迁移：旧登录项名字叫 ApkStart，留着会在任务管理器启动项里显示旧名
+    app.setLoginItemSettings({ openAtLogin: false, name: 'ApkStart' });
   } catch (_) { /* 组策略禁止时忽略 */ }
 }
 
@@ -389,6 +391,51 @@ function wantLandscapeFor(pkg) {
     orientationOverride: app && app.orientationOverride,
     panelLandscape: !!ds.landscape,
   });
+}
+
+/**
+ * 设置单个应用的方向覆盖，并可选地把正在运行的应用立刻切过去。
+ *
+ * 只写 apps.json 的话，覆盖要等下次启动才生效；应用卡片和托盘的选择器
+ * 是「点一下就要看到变化」的控件，所以 apply=true 时在这里统一算一次目标
+ * 方向，面板不一致就复用 appWin.rotate + restartForOrientation，避免 UI
+ * 层再写一套「先比较再重启」的逻辑。
+ */
+async function setAppOrientation(pkg, value, { apply = false } = {}) {
+  if (!pkg) return { ok: false, error: t('v062.m0013') };
+  const next = value === 'landscape' || value === 'portrait' ? value : null;
+  store.upsertApp({ package: pkg, orientationOverride: next });
+  appLog(`orientation override ${pkg} = ${next || t('v062.m0014')}`);
+  send('apps:changed');
+  const landscape = wantLandscapeFor(pkg);
+  const running = !!(appWin && appWin.isOpen && appWin.pkg === pkg);
+  let applied = false;
+  if (apply && running && !!displaySettings().landscape !== landscape) {
+    try {
+      let rt = null;
+      await appWin.rotate(async (want) => {
+        rt = await restartForOrientation(want, { reloadApp: false });
+        return rt;
+      }, landscape);
+      // 面板重启会把安卓里的应用一起带走；这里的控件是「切完继续玩」，
+      // 所以只补一次 startApp（APK 还在数据分区里，不用重装），再重新接窗口。
+      if (rt) {
+        const app = store.getApp(pkg);
+        if (app) {
+          await rt.client.startApp(app.package, app.activity, {}).catch((e) => {
+            appLog(`restart app after orientation failed: ${e && e.message}`);
+          });
+          await new Promise((r) => setTimeout(r, 1500));
+          await attachAppWindow().catch(() => false);
+          appWin.scheduleFit(6);
+        }
+        applied = true;
+      }
+    } catch (e) {
+      appLog(`apply orientation failed: ${e && e.message}`);
+    }
+  }
+  return { ok: true, orientation: next, landscape, applied, running };
 }
 
 /**
@@ -500,7 +547,11 @@ async function restartForOrientation(landscape, { reloadApp = true } = {}) {
     } catch (_) { /* 窗口可能刚关 */ }
     // 先把嵌入窗口摘下来，避免重启过程中在桌面留下黑窗
     try { await appWin.agent.detach(); } catch (_) { /* ignore */ }
-    await runtime.stop({ graceful: false }).catch(() => {});
+    // 用正常关机而不是直接 taskkill：换向时应用可能正在写数据，
+    // 强杀模拟器会把 /data/system 里的包注册表写坏，下一次开机 system_server
+    // 直接崩在 PackageManagerService，表现为 qemu-system-x86_64 访问冲突。
+    // graceful 最多多等几秒，但会先让 Android 把数据刷盘。
+    await runtime.stop({ graceful: true }).catch(() => {});
     /**
      * 等 adb 侧真正看不到这台设备，再重新拉起。
      *
@@ -1045,7 +1096,7 @@ function openManual(payload = {}) {
   } catch (e) {
     appLog(`manual open failed: ${e && e.message}`);
     // 手册打不开也不能影响修复流程：至少给个能点的在线地址
-    shell.openExternal('https://github.com/RoutineMiku/apkstart#readme').catch(() => {});
+    shell.openExternal('https://github.com/Dreftian/Apknative#readme').catch(() => {});
   }
   return target;
 }
@@ -1169,6 +1220,8 @@ function buildTray() {
       updateInfo && updateInfo.hasUpdate ? updateInfo.tag : '',
       i18n.getLanguage(),
       displaySettings().mode,
+      displaySettings().orientationMode || 'auto',
+      currentAppPkg ? (store.getApp(currentAppPkg) || {}).orientationOverride || '' : '',
       wantLandscapeFor(currentAppPkg),
     ]);
     if (fingerprint === lastTrayFingerprint && tray.getContextMenu) return;
@@ -1184,6 +1237,23 @@ function buildTray() {
     const runningLabel = currentAppPkg
       ? ((store.getApp(currentAppPkg) || {}).label || currentAppPkg)
       : '';
+    // 托盘里的方向单选：值取自「当前应用」的覆盖，而不是全局面板方向。
+    // 全局强制模式下覆盖不会生效，因此把三个选项禁用并显示原因，
+    // 避免用户点了以后画面没反应、以为功能坏了。
+    const orientMode = displaySettings().orientationMode || 'auto';
+    const curOverride = currentAppPkg
+      ? (store.getApp(currentAppPkg) || {}).orientationOverride || ''
+      : '';
+    const orientAuto = orientMode === 'auto' && !curOverride;
+    const orientLand = orientMode === 'landscape' || (orientMode === 'auto' && curOverride === 'landscape');
+    const orientPort = orientMode === 'portrait' || (orientMode === 'auto' && curOverride === 'portrait');
+    const applyTrayOrientation = (value) => {
+      const pkg = currentAppPkg;
+      if (!pkg) return;
+      setAppOrientation(pkg, value, { apply: true })
+        .then(() => refresh())
+        .catch(() => {});
+    };
     const menu = Menu.buildFromTemplate([
       { label: t('m0384'), click: () => showWindow() },
       { label: t('v062.m0011'), click: () => openManual({ topic: 'overview', reason: 'tray' }) },
@@ -1203,9 +1273,38 @@ function buildTray() {
         },
       },
       {
-        label: wantLandscapeFor(currentAppPkg) ? t('v058.m0012') : t('v058.m0013'),
+        label: t('v058.m0164'),
         enabled: !!currentAppPkg,
-        click: () => { rotateCurrentApp().catch(() => {}); },
+        submenu: [
+          ...(orientMode === 'auto' ? [] : [
+            {
+              label: t('v062.m0139', [t(orientMode === 'landscape' ? 'v058.m0001' : 'v058.m0002')]),
+              enabled: false,
+            },
+            { type: 'separator' },
+          ]),
+          {
+            label: t('v062.m0024'),
+            type: 'radio',
+            checked: orientAuto,
+            enabled: orientMode === 'auto',
+            click: () => applyTrayOrientation(null),
+          },
+          {
+            label: t('v058.m0001'),
+            type: 'radio',
+            checked: orientLand,
+            enabled: orientMode === 'auto',
+            click: () => applyTrayOrientation('landscape'),
+          },
+          {
+            label: t('v058.m0002'),
+            type: 'radio',
+            checked: orientPort,
+            enabled: orientMode === 'auto',
+            click: () => applyTrayOrientation('portrait'),
+          },
+        ],
       },
       {
         label: displaySettings().mode === 'fullscreen' ? t('m0386') : t('m0387'),
@@ -1233,7 +1332,7 @@ function buildTray() {
             });
             if (r.response === 0) runUpdate();
           } else if (info && !info.hasUpdate) {
-            notify(t('m0171'), `ApkStart v${app.getVersion()}`);
+            notify(t('m0171'), `Apknative v${app.getVersion()}`);
           }
         },
       },
@@ -1823,15 +1922,9 @@ function registerIpc() {
    * 下次打开该应用时 wantLandscapeFor 会读它并把面板切到对应方向。
    * 传 null 表示清除覆盖，回到 APK 清单解析出的天然方向。
    */
-  ipcMain.handle('app:setOrientation', async (_e, { pkg, orientation: value }) => {
-    if (!pkg) return { ok: false, error: t('v062.m0013') };
-    const next = value === 'landscape' || value === 'portrait' ? value : null;
-    store.upsertApp({ package: pkg, orientationOverride: next });
-    appLog(`orientation override ${pkg} = ${next || t('v062.m0014')}`);
-    // 主界面列表要立刻显示新的方向文字
-    send('apps:changed');
-    return { ok: true, orientation: next, landscape: wantLandscapeFor(pkg) };
-  });
+  ipcMain.handle('app:setOrientation', async (_e, { pkg, orientation: value, apply }) => (
+    setAppOrientation(pkg, value, { apply: !!apply })
+  ));
 
   ipcMain.handle('app:revealApk', async (_e, pkg) => {
     const a = store.getApp(pkg);
